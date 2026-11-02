@@ -29,6 +29,7 @@ public sealed class SuperhotTimeController : MonoBehaviour
     private float reportedPlayerActivity;
     private bool initialized;
     private float currentActivity;
+    private bool gameplayPaused;
 
     public float CurrentTimeScale => Time.timeScale;
     public float CurrentActivity => currentActivity;
@@ -50,7 +51,7 @@ public sealed class SuperhotTimeController : MonoBehaviour
 
     private void Start()
     {
-        if (initialized)
+        if (initialized && !gameplayPaused)
             ApplyTimeScale(stoppedTimeScale);
     }
 
@@ -58,6 +59,13 @@ public sealed class SuperhotTimeController : MonoBehaviour
     {
         if (!initialized)
             return;
+
+        if (gameplayPaused)
+        {
+            Time.timeScale = 0f;
+            currentActivity = reportedPlayerActivity = 0f;
+            return;
+        }
 
         float previewActivity = keyboardPreview ? ReadPreviewKeys() : 0f;
         currentActivity = Mathf.Clamp01(Mathf.Max(previewActivity, reportedPlayerActivity));
@@ -76,6 +84,15 @@ public sealed class SuperhotTimeController : MonoBehaviour
     public void ReportPlayerActivity(float movementMagnitude)
     {
         reportedPlayerActivity = Mathf.Max(reportedPlayerActivity, Mathf.Clamp01(movementMagnitude));
+    }
+
+    public void SetGameplayPaused(bool paused)
+    {
+        gameplayPaused = paused;
+        currentActivity = reportedPlayerActivity = 0f;
+        if (!initialized) return;
+        if (paused) Time.timeScale = 0f;
+        else ApplyTimeScale(stoppedTimeScale);
     }
 
     private float ReadPreviewKeys()

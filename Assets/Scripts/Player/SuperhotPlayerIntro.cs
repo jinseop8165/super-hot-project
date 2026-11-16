@@ -17,10 +17,22 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     [Header("Movement")]
     [SerializeField, Min(0.1f)] private float moveSpeed = 4f;
     [SerializeField, Min(0.01f)] private float mouseSensitivity = 0.12f;
+    [Header("Animation")]
+    [SerializeField, Min(0.01f)] private float animationBlendDuration = 0.15f;
+    [SerializeField, Min(0.1f)] private float walkAnimationSpeed = 1.8f;
 
     private CharacterController motor;
     private Animator animator;
     private bool animatorWasEnabled;
+    private bool originalRootMotion;
+    private float originalAnimatorSpeed;
+    private AnimatorUpdateMode originalAnimatorUpdateMode;
+    private AnimatorCullingMode originalAnimatorCullingMode;
+    private bool hasLocomotion;
+    private bool walking;
+    private static readonly int IdleState = Animator.StringToHash("Base Layer.Idle");
+    private static readonly int WalkState = Animator.StringToHash("Base Layer.Walk");
+    private static readonly int WalkPlaybackSpeed = Animator.StringToHash("WalkPlaybackSpeed");
     private Collider[] modelColliders;
     private bool[] colliderStates;
     private Vector3 eyeOffset;
@@ -56,6 +68,22 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         if (animator != null)
         {
             animatorWasEnabled = animator.enabled;
+            originalRootMotion = animator.applyRootMotion;
+            originalAnimatorSpeed = animator.speed;
+            originalAnimatorUpdateMode = animator.updateMode;
+            originalAnimatorCullingMode = animator.cullingMode;
+            animator.enabled = true;
+            animator.applyRootMotion = false;
+            animator.updateMode = AnimatorUpdateMode.UnscaledTime;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            hasLocomotion = animator.HasState(0, IdleState) && animator.HasState(0, WalkState);
+            if (hasLocomotion)
+            {
+                animator.Play(IdleState, 0, 0f);
+                animator.Update(0f);
+            }
+            else
+                Debug.LogWarning("Player Animator needs the SuperhotPlayerLocomotion controller.", this);
             if (animator.isHuman)
             {
                 Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
@@ -65,8 +93,8 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
                     eyeOffset.y += 0.08f;
                 }
             }
-            // Freeze the model; locomotion animation can be added separately.
-            animator.enabled = false;
+            // Hold the idle pose during the opening camera movement.
+            animator.speed = 0f;
         }
         eyeOffset.z += eyeForwardOffset;
 
@@ -105,6 +133,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             if (elapsed >= introDuration)
             {
                 playing = true;
+                if (animator != null) animator.speed = 1f;
                 startTextRemaining = startTextDuration;
                 worldTime.SetGameplayPaused(false);
             }
@@ -123,6 +152,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         {
             if (mouse != null && mouse.leftButton.wasPressedThisFrame) LockCursor();
             worldTime.ReportPlayerActivity(0f);
+            UpdateLocomotion(0f);
             return;
         }
 
@@ -148,7 +178,22 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         Vector3 moved = transform.position - before;
         moved.y = 0f;
         float movement = moved.magnitude / Mathf.Max(0.0001f, moveSpeed * dt);
+        UpdateLocomotion(moved.magnitude / Mathf.Max(0.0001f, dt));
         worldTime.ReportPlayerActivity(Mathf.Max(movement, Mathf.Clamp01(look.magnitude / 5f)));
+    }
+
+    private void UpdateLocomotion(float actualSpeed)
+    {
+        if (!hasLocomotion || animator == null) return;
+        // Hysteresis prevents rapid switching when moving against a wall.
+        bool shouldWalk = actualSpeed > (walking ? 0.05f : 0.15f);
+        animator.SetFloat(WalkPlaybackSpeed,
+            Mathf.Clamp(actualSpeed / walkAnimationSpeed, 0.5f, 2.5f),
+            animationBlendDuration, Time.unscaledDeltaTime);
+        if (walking == shouldWalk) return;
+        walking = shouldWalk;
+        animator.CrossFadeInFixedTime(walking ? WalkState : IdleState,
+            animationBlendDuration, 0);
     }
 
     private void LateUpdate()
@@ -196,7 +241,14 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             playerCamera.nearClipPlane = originalNearClip;
             playerCamera.transform.SetPositionAndRotation(cameraStart, cameraStartRotation);
         }
-        if (animator != null) animator.enabled = animatorWasEnabled;
+        if (animator != null)
+        {
+            animator.speed = originalAnimatorSpeed;
+            animator.applyRootMotion = originalRootMotion;
+            animator.updateMode = originalAnimatorUpdateMode;
+            animator.cullingMode = originalAnimatorCullingMode;
+            animator.enabled = animatorWasEnabled;
+        }
         if (motor != null) { motor.enabled = false; Destroy(motor); }
         for (int i = 0; i < modelColliders.Length; i++)
             if (modelColliders[i] != null) modelColliders[i].enabled = colliderStates[i];

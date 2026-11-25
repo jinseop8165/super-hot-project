@@ -10,7 +10,6 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     [SerializeField] private SuperhotTimeController worldTime;
     [Header("Opening")]
     [SerializeField, Min(0.1f)] private float introDuration = 3f;
-    [SerializeField, Min(0.1f)] private float startTextDuration = 1f;
     [SerializeField] private float fallbackEyeHeight = 1.65f;
     [Tooltip("Place the camera in front of the face while keeping the body and arms visible.")]
     [SerializeField, Range(0.05f, 0.3f)] private float eyeForwardOffset = 0.22f;
@@ -40,14 +39,15 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private Quaternion cameraStartRotation;
     private float originalNearClip;
     private float elapsed;
-    private float startTextRemaining;
     private float pitch;
     private float verticalSpeed;
     private bool playing;
     private bool initialized;
+
+    public bool IsCameraReady => initialized && playing &&
+        playerCamera != null && playerCamera.isActiveAndEnabled;
     private CursorLockMode originalCursorLock;
     private bool originalCursorVisible;
-    private GUIStyle startStyle;
 
     private void Start()
     {
@@ -134,13 +134,11 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             {
                 playing = true;
                 if (animator != null) animator.speed = 1f;
-                startTextRemaining = startTextDuration;
                 worldTime.SetGameplayPaused(false);
             }
             return;
         }
 
-        startTextRemaining = Mathf.Max(0f, startTextRemaining - Time.unscaledDeltaTime);
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
@@ -216,20 +214,6 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
-    }
-
-    private void OnGUI()
-    {
-        if (!playing || startTextRemaining <= 0f) return;
-        if (startStyle == null)
-        {
-            startStyle = new GUIStyle(GUI.skin.label);
-            startStyle.alignment = TextAnchor.MiddleCenter;
-            startStyle.fontStyle = FontStyle.Bold;
-            startStyle.normal.textColor = Color.red;
-        }
-        startStyle.fontSize = Mathf.RoundToInt(Screen.height * 0.09f);
-        GUI.Label(new Rect(0f, 0f, Screen.width, Screen.height), "START", startStyle);
     }
 
     private void OnDisable()

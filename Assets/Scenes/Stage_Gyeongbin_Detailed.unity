@@ -14,12 +14,12 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 0
-  m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
-  m_FogMode: 3
+  m_Fog: 1
+  m_FogColor: {r: 0.9607843, g: 0.972549, b: 0.98039216, a: 1}
+  m_FogMode: 1
   m_FogDensity: 0.01
-  m_LinearFogStart: 0
-  m_LinearFogEnd: 300
+  m_LinearFogStart: 10
+  m_LinearFogEnd: 25
   m_AmbientSkyColor: {r: 0.78, g: 0.79, b: 0.81, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
@@ -64638,7 +64638,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &927608747
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -66375,7 +66375,6 @@ MonoBehaviour:
   playerCamera: {fileID: 1778653354}
   worldTime: {fileID: 1418667911}
   introDuration: 3
-  startTextDuration: 1
   fallbackEyeHeight: 1.65
   eyeForwardOffset: 0.22
   moveSpeed: 4

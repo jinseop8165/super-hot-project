@@ -14,14 +14,15 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     [Tooltip("Place the camera in front of the face while keeping the body and arms visible.")]
     [SerializeField, Range(0.05f, 0.3f)] private float eyeForwardOffset = 0.22f;
     [Header("Movement")]
-    [SerializeField, Min(0.1f)] private float moveSpeed = 4f;
     [SerializeField, Min(0.01f)] private float mouseSensitivity = 0.12f;
     [Header("Animation")]
     [SerializeField, Min(0.01f)] private float animationBlendDuration = 0.15f;
-    [SerializeField, Min(0.1f)] private float walkAnimationSpeed = 1.8f;
+    [Tooltip("Changes the footstep cadence and the distance travelled together.")]
+    [SerializeField, Range(0.5f, 1.5f)] private float walkPlaybackRate = 1f;
 
     private CharacterController motor;
     private Animator animator;
+    private SuperhotPistol pistol;
     private bool animatorWasEnabled;
     private bool originalRootMotion;
     private float originalAnimatorSpeed;
@@ -29,6 +30,10 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private AnimatorCullingMode originalAnimatorCullingMode;
     private bool hasLocomotion;
     private bool walking;
+    private bool attacking;
+    private bool meleeHitChecked;
+    private bool hasAttack;
+    private static readonly int AttackState = Animator.StringToHash("Base Layer.Attack");
     private static readonly int IdleState = Animator.StringToHash("Base Layer.Idle");
     private static readonly int WalkState = Animator.StringToHash("Base Layer.Walk");
     private static readonly int WalkPlaybackSpeed = Animator.StringToHash("WalkPlaybackSpeed");
@@ -41,11 +46,14 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private float elapsed;
     private float pitch;
     private float verticalSpeed;
+    private Vector3 strideDirection;
     private bool playing;
     private bool initialized;
+    private bool combatEnded;
 
-    public bool IsCameraReady => initialized && playing &&
+    public bool IsCameraReady => initialized && playing && !combatEnded &&
         playerCamera != null && playerCamera.isActiveAndEnabled;
+    public Camera PlayerCamera => playerCamera;
     private CursorLockMode originalCursorLock;
     private bool originalCursorVisible;
 
@@ -64,6 +72,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         originalCursorLock = Cursor.lockState;
         originalCursorVisible = Cursor.visible;
         animator = GetComponentInChildren<Animator>();
+        pistol = GetComponent<SuperhotPistol>();
         eyeOffset = Vector3.up * fallbackEyeHeight;
         if (animator != null)
         {
@@ -73,10 +82,11 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             originalAnimatorUpdateMode = animator.updateMode;
             originalAnimatorCullingMode = animator.cullingMode;
             animator.enabled = true;
-            animator.applyRootMotion = false;
+            animator.applyRootMotion = true;
             animator.updateMode = AnimatorUpdateMode.UnscaledTime;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             hasLocomotion = animator.HasState(0, IdleState) && animator.HasState(0, WalkState);
+            hasAttack = animator.HasState(0, AttackState);
             if (hasLocomotion)
             {
                 animator.Play(IdleState, 0, 0f);
@@ -121,7 +131,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
 
     private void Update()
     {
-        if (!initialized) return;
+        if (!initialized || combatEnded) return;
         if (!playing)
         {
             elapsed += Time.unscaledDeltaTime;
@@ -139,6 +149,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             return;
         }
 
+        UpdateAttack();
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
@@ -148,13 +159,24 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         }
         if (Cursor.lockState != CursorLockMode.Locked)
         {
+            strideDirection = Vector3.zero;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame) LockCursor();
-            worldTime.ReportPlayerActivity(0f);
-            UpdateLocomotion(0f);
+            worldTime.ReportPlayerActivity(attacking ? 1f : 0f);
+            UpdateLocomotion(false);
             return;
         }
 
         Vector2 look = mouse == null ? Vector2.zero : mouse.delta.ReadValue() * mouseSensitivity;
+        bool leftClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
+        bool armed = pistol != null && pistol.isActiveAndEnabled;
+        if (leftClick && armed && !attacking) pistol.RequestFire();
+        bool meleeRequested = keyboard != null && keyboard.fKey.wasPressedThisFrame;
+        if ((meleeRequested || (leftClick && !armed)) && !attacking && hasAttack)
+        {
+            attacking = true;
+            meleeHitChecked = false;
+            animator.CrossFadeInFixedTime(AttackState, 0.08f, 0, 0f);
+        }
         transform.Rotate(0f, look.x, 0f);
         pitch = Mathf.Clamp(pitch - look.y, -85f, 85f);
         Vector2 input = Vector2.zero;
@@ -166,28 +188,80 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
                     - ((keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) ? 1f : 0f);
         }
         input = Vector2.ClampMagnitude(input, 1f);
+        if (input.sqrMagnitude > 0.001f && !attacking)
+            strideDirection = (transform.right * input.x + transform.forward * input.y).normalized;
+        UpdateLocomotion(!attacking && input.sqrMagnitude > 0.001f);
+        worldTime.ReportPlayerActivity(attacking ? 1f : Mathf.Clamp01(look.magnitude / 5f));
+    }
+
+    // Unity calls this after evaluating the pose. Use that same frame's authored
+    // stride, rather than moving independently at a guessed metres-per-second speed.
+    private void OnAnimatorMove()
+    {
+        if (!initialized || !playing || combatEnded || motor == null || animator == null) return;
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         if (motor.isGrounded && verticalSpeed < 0f) verticalSpeed = -2f;
         verticalSpeed += Physics.gravity.y * dt;
+        Vector3 rootDelta = animator.deltaPosition;
+        rootDelta.y = 0f;
+        Vector3 displacement = !attacking && Cursor.lockState == CursorLockMode.Locked
+            ? strideDirection * Mathf.Max(0f, Vector3.Dot(rootDelta, transform.forward)) : Vector3.zero;
         Vector3 before = transform.position;
-        Vector3 velocity = (transform.right * input.x + transform.forward * input.y) * moveSpeed;
-        CollisionFlags collisions = motor.Move((velocity + Vector3.up * verticalSpeed) * dt);
+        CollisionFlags collisions = motor.Move(displacement + Vector3.up * verticalSpeed * dt);
         if ((collisions & CollisionFlags.Below) != 0) verticalSpeed = -2f;
         Vector3 moved = transform.position - before;
         moved.y = 0f;
-        float movement = moved.magnitude / Mathf.Max(0.0001f, moveSpeed * dt);
-        UpdateLocomotion(moved.magnitude / Mathf.Max(0.0001f, dt));
-        worldTime.ReportPlayerActivity(Mathf.Max(movement, Mathf.Clamp01(look.magnitude / 5f)));
+        // Report actual travel, so a wall does not count as full-speed movement.
+        if (displacement.sqrMagnitude > 0.00000001f)
+            worldTime.ReportPlayerActivity(Mathf.Clamp01(moved.magnitude / displacement.magnitude));
+        // Intentionally ignore deltaRotation: mouse yaw owns facing direction.
     }
 
-    private void UpdateLocomotion(float actualSpeed)
+    private void UpdateAttack()
+    {
+        if (!attacking || animator == null || animator.IsInTransition(0)) return;
+        AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+        if (state.fullPathHash == AttackState && state.normalizedTime >= 0.35f && !meleeHitChecked)
+        {
+            meleeHitChecked = true;
+            RaycastHit closest = default;
+            bool found = false;
+            foreach (RaycastHit hit in Physics.SphereCastAll(playerCamera.transform.position, 0.22f,
+                         playerCamera.transform.forward, 1.7f, Physics.DefaultRaycastLayers,
+                         QueryTriggerInteraction.Ignore))
+            {
+                if (hit.transform == transform || hit.transform.IsChildOf(transform)) continue;
+                if (found && hit.distance >= closest.distance) continue;
+                closest = hit;
+                found = true;
+            }
+            if (found)
+                closest.collider.GetComponentInParent<SuperhotHealth>()?.ApplyDamage(1, GetComponent<SuperhotHealth>());
+        }
+        if (state.fullPathHash != AttackState || state.normalizedTime < 1f) return;
+        attacking = false;
+        animator.CrossFadeInFixedTime(walking ? WalkState : IdleState,
+            animationBlendDuration, 0);
+    }
+
+    public void EndCombat()
+    {
+        combatEnded = true;
+        strideDirection = Vector3.zero;
+        if (animator != null) animator.speed = 0f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private void UpdateLocomotion(bool shouldWalk)
     {
         if (!hasLocomotion || animator == null) return;
-        // Hysteresis prevents rapid switching when moving against a wall.
-        bool shouldWalk = actualSpeed > (walking ? 0.05f : 0.15f);
-        animator.SetFloat(WalkPlaybackSpeed,
-            Mathf.Clamp(actualSpeed / walkAnimationSpeed, 0.5f, 2.5f),
-            animationBlendDuration, Time.unscaledDeltaTime);
+        animator.SetFloat(WalkPlaybackSpeed, walkPlaybackRate);
+        if (attacking)
+        {
+            walking = shouldWalk;
+            return;
+        }
         if (walking == shouldWalk) return;
         walking = shouldWalk;
         animator.CrossFadeInFixedTime(walking ? WalkState : IdleState,
@@ -211,6 +285,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     {
         if (!focused && initialized)
         {
+            strideDirection = Vector3.zero;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }

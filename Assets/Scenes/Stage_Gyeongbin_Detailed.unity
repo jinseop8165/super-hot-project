@@ -7488,6 +7488,12 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
       insertIndex: -1
+      addedObject: {fileID: 786210011}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 786210010}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
+      insertIndex: -1
       addedObject: {fileID: 943450095}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
       insertIndex: -1
@@ -66377,10 +66383,9 @@ MonoBehaviour:
   introDuration: 3
   fallbackEyeHeight: 1.65
   eyeForwardOffset: 0.22
-  moveSpeed: 4
   mouseSensitivity: 0.12
   animationBlendDuration: 0.15
-  walkAnimationSpeed: 1.8
+  walkPlaybackRate: 1
 --- !u!4 &943450097 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
@@ -95488,7 +95493,7 @@ AudioListener:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1374685565}
-  m_Enabled: 1
+  m_Enabled: 0
 --- !u!20 &1374685569
 Camera:
   m_ObjectHideFlags: 0
@@ -95496,7 +95501,7 @@ Camera:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1374685565}
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 2
   m_ClearFlags: 1
   m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
@@ -123768,7 +123773,7 @@ GameObject:
   - component: {fileID: 1778653355}
   m_Layer: 0
   m_Name: Preview_Camera_Disable_When_Adding_Player
-  m_TagString: Untagged
+  m_TagString: MainCamera
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -147152,6 +147157,36 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2147395282}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &786210010
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 943450093}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ba0883198ab46eb8667100d189d047b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SuperhotPistol
+  bulletSpeed: 14
+  shotInterval: 0.25
+  shotActivityDuration: 0.12
+--- !u!114 &786210011
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 943450093}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dfc3e3364cd46c0b894e13eb6723919, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SuperhotCombatEncounter
+  enemyModel: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
+  enemyAnimator: {fileID: 9100000, guid: f90540d8b6b3443f9005a936f45dec46, type: 2}
+  enemyCount: 3
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

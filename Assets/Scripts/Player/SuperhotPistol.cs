@@ -1,0 +1,171 @@
+using UnityEngine;
+
+/// <summary>Prototype semi-automatic pistol with a camera-mounted model and physical travel time.</summary>
+[DefaultExecutionOrder(-50)]
+[DisallowMultipleComponent]
+[RequireComponent(typeof(SuperhotPlayerIntro))]
+public sealed class SuperhotPistol : MonoBehaviour
+{
+    [SerializeField, Min(1f)] private float bulletSpeed = 14f;
+    [SerializeField, Min(0.05f)] private float shotInterval = 0.25f;
+    [SerializeField, Min(0.01f)] private float shotActivityDuration = 0.12f;
+    private SuperhotPlayerIntro player;
+    private Transform weapon;
+    private Transform muzzle;
+    private GameObject flash;
+    private Material gunMaterial;
+    private Material flashMaterial;
+    private Vector3 restingPosition = new Vector3(0.22f, -0.19f, 0.36f);
+    private float nextShotTime;
+    private float activeUntil;
+    private float flashUntil;
+    private float recoil;
+    private bool fireRequested;
+
+    private void Awake() => player = GetComponent<SuperhotPlayerIntro>();
+
+    public void RequestFire()
+    {
+        if (isActiveAndEnabled && player.IsCameraReady && Time.unscaledTime >= nextShotTime)
+            fireRequested = true;
+    }
+
+    private void Update()
+    {
+        if (Time.unscaledTime < activeUntil)
+            SuperhotTimeController.Instance?.ReportPlayerActivity(1f);
+    }
+
+    private void LateUpdate()
+    {
+        // Player LateUpdate places the camera first, so shots use this frame's aim.
+        if (!player.IsCameraReady)
+        {
+            fireRequested = false;
+            if (weapon != null) weapon.gameObject.SetActive(false);
+            return;
+        }
+        if (weapon == null) CreateWeapon();
+        weapon.gameObject.SetActive(true);
+        recoil = Mathf.MoveTowards(recoil, 0f, Time.unscaledDeltaTime * 6f);
+        weapon.localPosition = restingPosition + new Vector3(0f, recoil * 0.025f, -recoil * 0.055f);
+        weapon.localRotation = Quaternion.Euler(-recoil * 12f, 0f, 0f);
+        if (fireRequested && Cursor.lockState == CursorLockMode.Locked && Time.unscaledTime >= nextShotTime)
+            Fire();
+        fireRequested = false;
+        flash.SetActive(Time.unscaledTime < flashUntil);
+    }
+
+    private void Fire()
+    {
+        Camera camera = player.PlayerCamera;
+        Ray aim = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        Vector3 target = aim.origin + aim.direction * 150f;
+        if (FindHit(aim.origin, aim.direction, 150f, out RaycastHit aimHit)) target = aimHit.point;
+        Vector3 origin = muzzle.position;
+        Vector3 toMuzzle = origin - camera.transform.position;
+        // Check the entire camera-to-muzzle segment to prevent firing through a nearby wall.
+        if (FindHit(camera.transform.position, toMuzzle.normalized, toMuzzle.magnitude, out RaycastHit obstruction))
+        {
+            origin = obstruction.point - toMuzzle.normalized * 0.035f;
+            target = obstruction.point;
+        }
+        Vector3 direction = target - origin;
+        if (direction.sqrMagnitude < 0.000001f) direction = aim.direction;
+        GameObject bullet = Primitive("Pistol Bullet", PrimitiveType.Sphere, null,
+            origin, Vector3.one * 0.05f, CreateMaterial(new Color(1f, 0.19f, 0.04f)));
+        bullet.AddComponent<SuperhotProjectile>().Initialize(transform, direction, bulletSpeed,
+            bullet.GetComponent<Renderer>().sharedMaterial);
+        nextShotTime = Time.unscaledTime + shotInterval;
+        activeUntil = Time.unscaledTime + shotActivityDuration;
+        flashUntil = Time.unscaledTime + 0.045f;
+        recoil = 1f;
+        SuperhotTimeController.Instance?.ReportPlayerActivity(1f);
+    }
+
+    private bool FindHit(Vector3 origin, Vector3 direction, float distance, out RaycastHit closest)
+    {
+        closest = default;
+        bool found = false;
+        foreach (RaycastHit candidate in Physics.RaycastAll(origin, direction, distance,
+                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (candidate.transform == transform || candidate.transform.IsChildOf(transform)) continue;
+            if (found && candidate.distance >= closest.distance) continue;
+            closest = candidate;
+            found = true;
+        }
+        return found;
+    }
+
+    private void CreateWeapon()
+    {
+        gunMaterial = CreateMaterial(new Color(0.06f, 0.065f, 0.075f));
+        flashMaterial = CreateMaterial(new Color(1f, 0.72f, 0.2f));
+        weapon = new GameObject("Pistol").transform;
+        weapon.SetParent(player.PlayerCamera.transform, false);
+        weapon.localPosition = restingPosition;
+        Primitive("Slide", PrimitiveType.Cube, weapon, new Vector3(0f, 0.03f, 0.1f),
+            new Vector3(0.075f, 0.085f, 0.28f), gunMaterial);
+        GameObject grip = Primitive("Grip", PrimitiveType.Cube, weapon, new Vector3(0f, -0.065f, 0.01f),
+            new Vector3(0.065f, 0.16f, 0.08f), gunMaterial);
+        grip.transform.localRotation = Quaternion.Euler(-15f, 0f, 0f);
+        Primitive("Front Sight", PrimitiveType.Cube, weapon, new Vector3(0f, 0.08f, 0.2f),
+            new Vector3(0.012f, 0.02f, 0.022f), gunMaterial);
+        Primitive("Trigger Guard", PrimitiveType.Cube, weapon, new Vector3(0f, -0.06f, 0.09f),
+            new Vector3(0.05f, 0.018f, 0.09f), gunMaterial);
+        muzzle = new GameObject("Muzzle").transform;
+        muzzle.SetParent(weapon, false);
+        muzzle.localPosition = new Vector3(0f, 0.03f, 0.25f);
+        flash = Primitive("Muzzle Flash", PrimitiveType.Sphere, muzzle, Vector3.zero,
+            new Vector3(0.07f, 0.07f, 0.13f), flashMaterial);
+        flash.SetActive(false);
+    }
+
+    private static Material CreateMaterial(Color color)
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ??
+            Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
+        Material material = new Material(shader);
+        material.color = color;
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
+        return material;
+    }
+
+    private static GameObject Primitive(string name, PrimitiveType type, Transform parent,
+        Vector3 position, Vector3 scale, Material material)
+    {
+        GameObject result = GameObject.CreatePrimitive(type);
+        result.name = name;
+        result.transform.SetParent(parent, false);
+        result.transform.localPosition = position;
+        result.transform.localScale = scale;
+        Collider collider = result.GetComponent<Collider>();
+        collider.enabled = false;
+        Destroy(collider);
+        result.GetComponent<Renderer>().sharedMaterial = material;
+        return result;
+    }
+
+    private void OnGUI()
+    {
+        if (!player.IsCameraReady || Cursor.lockState != CursorLockMode.Locked) return;
+        Color previous = GUI.color;
+        GUI.color = Color.red;
+        GUI.DrawTexture(new Rect(Screen.width * 0.5f - 2f, Screen.height * 0.5f - 2f, 4f, 4f), Texture2D.whiteTexture);
+        GUI.color = previous;
+    }
+
+    private void OnDisable()
+    {
+        fireRequested = false;
+        if (weapon != null) weapon.gameObject.SetActive(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (weapon != null) Destroy(weapon.gameObject);
+        if (gunMaterial != null) Destroy(gunMaterial);
+        if (flashMaterial != null) Destroy(flashMaterial);
+    }
+}

@@ -83,7 +83,7 @@ public sealed class SuperhotProjectile : MonoBehaviour
         hit = true;
         SuperhotHealth target = collider.GetComponentInParent<SuperhotHealth>();
         if (target != null)
-            target.ApplyDamage(1, owner != null ? owner.GetComponentInParent<SuperhotHealth>() : null);
+            target.ApplyDamage(1, owner != null ? owner.GetComponentInParent<SuperhotHealth>() : null, point, velocity.normalized);
         Rigidbody body = collider.attachedRigidbody;
         transform.position = point + normal * radius;
         if (body != null && !body.isKinematic)

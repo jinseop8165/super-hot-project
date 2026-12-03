@@ -66386,6 +66386,13 @@ MonoBehaviour:
   mouseSensitivity: 0.12
   animationBlendDuration: 0.15
   walkPlaybackRate: 1
+  accelerationTime: 0.14
+  stoppingTime: 0.28
+  sprintTransitionTime: 0.55
+  jumpHeight: 1.2
+  sprintReferenceSpeed: 2.84
+  walkReferenceSpeed: 1.31
+  jumpClipDuration: 1.2
 --- !u!4 &943450097 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}

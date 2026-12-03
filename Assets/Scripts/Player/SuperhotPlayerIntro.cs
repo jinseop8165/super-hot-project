@@ -15,6 +15,13 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     [SerializeField, Range(0.05f, 0.3f)] private float eyeForwardOffset = 0.22f;
     [Header("Movement")]
     [SerializeField, Min(0.01f)] private float mouseSensitivity = 0.12f;
+    [SerializeField, Min(0.05f)] private float accelerationTime = 0.14f;
+    [SerializeField, Min(0.05f)] private float stoppingTime = 0.28f;
+    [SerializeField, Min(0.1f)] private float sprintTransitionTime = 0.55f;
+    [SerializeField, Min(0.1f)] private float jumpHeight = 1.2f;
+    [SerializeField, Min(0.1f)] private float sprintReferenceSpeed = 2.84f;
+    [SerializeField, Min(0.1f)] private float walkReferenceSpeed = 1.31f;
+    [SerializeField, Min(0.1f)] private float jumpClipDuration = 1.2f;
     [Header("Animation")]
     [SerializeField, Min(0.01f)] private float animationBlendDuration = 0.15f;
     [Tooltip("Changes the footstep cadence and the distance travelled together.")]
@@ -30,6 +37,20 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private AnimatorCullingMode originalAnimatorCullingMode;
     private bool hasLocomotion;
     private bool walking;
+    private bool sprinting;
+    private bool hasMovementInput;
+    private float sprintBlend;
+    private float jumpAnimationRate = 1f;
+    private static readonly int SprintBlend = Animator.StringToHash("SprintBlend");
+    private bool airborne;
+    private float movementAmount;
+    private float worldMotionSpeed;
+    private float lastGroundedTime = float.NegativeInfinity;
+    private float jumpPressedTime = float.NegativeInfinity;
+    private Vector3 airVelocity;
+    private int locomotionState;
+    private static readonly int JumpState = Animator.StringToHash("Base Layer.Jump");
+    private static readonly int JumpPlaybackSpeed = Animator.StringToHash("JumpPlaybackSpeed");
     private bool attacking;
     private bool meleeHitChecked;
     private bool hasAttack;
@@ -54,6 +75,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     public bool IsCameraReady => initialized && playing && !combatEnded &&
         playerCamera != null && playerCamera.isActiveAndEnabled;
     public Camera PlayerCamera => playerCamera;
+    public bool IsMeleeAttacking => attacking;
     private CursorLockMode originalCursorLock;
     private bool originalCursorVisible;
 
@@ -89,6 +111,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             hasAttack = animator.HasState(0, AttackState);
             if (hasLocomotion)
             {
+                locomotionState = IdleState;
                 animator.Play(IdleState, 0, 0f);
                 animator.Update(0f);
             }
@@ -160,6 +183,10 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         if (Cursor.lockState != CursorLockMode.Locked)
         {
             strideDirection = Vector3.zero;
+            movementAmount = 0f;
+            hasMovementInput = false;
+            sprintBlend = 0f;
+            airVelocity = Vector3.zero;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame) LockCursor();
             worldTime.ReportPlayerActivity(attacking ? 1f : 0f);
             UpdateLocomotion(false);
@@ -171,7 +198,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         bool armed = pistol != null && pistol.isActiveAndEnabled;
         if (leftClick && armed && !attacking) pistol.RequestFire();
         bool meleeRequested = keyboard != null && keyboard.fKey.wasPressedThisFrame;
-        if ((meleeRequested || (leftClick && !armed)) && !attacking && hasAttack)
+        if ((meleeRequested || (leftClick && !armed)) && !attacking && !airborne && hasAttack)
         {
             attacking = true;
             meleeHitChecked = false;
@@ -188,10 +215,43 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
                     - ((keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) ? 1f : 0f);
         }
         input = Vector2.ClampMagnitude(input, 1f);
-        if (input.sqrMagnitude > 0.001f && !attacking)
+        bool wantsMove = !attacking && input.sqrMagnitude > 0.001f;
+        hasMovementInput = wantsMove;
+        if (wantsMove)
+        {
             strideDirection = (transform.right * input.x + transform.forward * input.y).normalized;
-        UpdateLocomotion(!attacking && input.sqrMagnitude > 0.001f);
-        worldTime.ReportPlayerActivity(attacking ? 1f : Mathf.Clamp01(look.magnitude / 5f));
+            sprinting = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+        }
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        sprintBlend = Mathf.MoveTowards(sprintBlend, sprinting && movementAmount > 0.01f ? 1f : 0f,
+            dt / sprintTransitionTime);
+        movementAmount = Mathf.MoveTowards(movementAmount, wantsMove ? 1f : 0f,
+            dt / (wantsMove ? accelerationTime : stoppingTime));
+        if (motor.isGrounded && verticalSpeed <= 0f) lastGroundedTime = Time.unscaledTime;
+        if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame && !attacking)
+            jumpPressedTime = Time.unscaledTime;
+        if (!airborne && !attacking && Time.unscaledTime - lastGroundedTime <= 0.1f &&
+            Time.unscaledTime - jumpPressedTime <= 0.12f)
+        {
+            airborne = true;
+            jumpPressedTime = float.NegativeInfinity;
+            verticalSpeed = Mathf.Sqrt(2f * Mathf.Abs(Physics.gravity.y) * jumpHeight);
+            airVelocity = strideDirection * movementAmount * Mathf.Lerp(walkReferenceSpeed, sprintReferenceSpeed, Mathf.SmoothStep(0f, 1f, sprintBlend));
+            motor.stepOffset = 0f;
+            jumpAnimationRate = jumpClipDuration / (2f * verticalSpeed / Mathf.Abs(Physics.gravity.y));
+        }
+        if (airborne)
+        {
+            animator.SetFloat(JumpPlaybackSpeed, jumpAnimationRate * Time.timeScale);
+            Vector3 desired = strideDirection * movementAmount * Mathf.Lerp(walkReferenceSpeed, sprintReferenceSpeed, Mathf.SmoothStep(0f, 1f, sprintBlend));
+            airVelocity = Vector3.MoveTowards(airVelocity, desired, 5f * dt);
+        }
+        UpdateLocomotion(movementAmount > 0.015f);
+        // Report the latest measured speed on every Update, including frames where
+        // Unity does not evaluate a new animation pose.
+        float motionActivity = airborne ? (hasMovementInput ? 1f : 0f) : worldMotionSpeed / sprintReferenceSpeed;
+        float lookActivity = airborne ? 0f : 0.2f * Mathf.Clamp01(look.magnitude / 5f);
+        worldTime.ReportPlayerActivity(attacking ? 1f : Mathf.Max(motionActivity, lookActivity));
     }
 
     // Unity calls this after evaluating the pose. Use that same frame's authored
@@ -200,20 +260,33 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     {
         if (!initialized || !playing || combatEnded || motor == null || animator == null) return;
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        float physicsDt = airborne ? dt * Time.timeScale : dt;
         if (motor.isGrounded && verticalSpeed < 0f) verticalSpeed = -2f;
-        verticalSpeed += Physics.gravity.y * dt;
+        verticalSpeed += Physics.gravity.y * physicsDt;
         Vector3 rootDelta = animator.deltaPosition;
         rootDelta.y = 0f;
-        Vector3 displacement = !attacking && Cursor.lockState == CursorLockMode.Locked
-            ? strideDirection * Mathf.Max(0f, Vector3.Dot(rootDelta, transform.forward)) : Vector3.zero;
+        Vector3 displacement = airborne ? airVelocity * physicsDt :
+            strideDirection * Mathf.Max(0f, Vector3.Dot(rootDelta, transform.forward));
+        if (attacking || Cursor.lockState != CursorLockMode.Locked) displacement = Vector3.zero;
         Vector3 before = transform.position;
-        CollisionFlags collisions = motor.Move(displacement + Vector3.up * verticalSpeed * dt);
-        if ((collisions & CollisionFlags.Below) != 0) verticalSpeed = -2f;
+        CollisionFlags collisions = motor.Move(displacement + Vector3.up * verticalSpeed * physicsDt);
+        if ((collisions & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
+        if ((collisions & CollisionFlags.Below) != 0 && verticalSpeed <= 0f)
+        {
+            verticalSpeed = -2f;
+            airborne = false;
+            motor.stepOffset = 0.25f;
+            lastGroundedTime = Time.unscaledTime;
+        }
         Vector3 moved = transform.position - before;
         moved.y = 0f;
-        // Report actual travel, so a wall does not count as full-speed movement.
-        if (displacement.sqrMagnitude > 0.00000001f)
-            worldTime.ReportPlayerActivity(Mathf.Clamp01(moved.magnitude / displacement.magnitude));
+        // Absolute speed, not requested/actual distance ratio: walking advances the
+        // world less than sprinting, and braking slows bullets progressively too.
+        float horizontalSpeed = moved.magnitude / Mathf.Max(Time.unscaledDeltaTime, 0.0001f);
+        worldMotionSpeed = Mathf.Lerp(worldMotionSpeed, horizontalSpeed,
+            1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.12f));
+        worldTime.ReportPlayerActivity(airborne ? (hasMovementInput ? 1f : 0f) :
+            Mathf.Clamp01(worldMotionSpeed / sprintReferenceSpeed));
         // Intentionally ignore deltaRotation: mouse yaw owns facing direction.
     }
 
@@ -236,18 +309,20 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
                 found = true;
             }
             if (found)
-                closest.collider.GetComponentInParent<SuperhotHealth>()?.ApplyDamage(1, GetComponent<SuperhotHealth>());
+                closest.collider.GetComponentInParent<SuperhotHealth>()?.ApplyDamage(1, GetComponent<SuperhotHealth>(), closest.point, playerCamera.transform.forward);
         }
         if (state.fullPathHash != AttackState || state.normalizedTime < 1f) return;
         attacking = false;
-        animator.CrossFadeInFixedTime(walking ? WalkState : IdleState,
-            animationBlendDuration, 0);
+        locomotionState = airborne ? JumpState : walking ? WalkState : IdleState;
+        animator.CrossFadeInFixedTime(locomotionState, animationBlendDuration, 0);
     }
 
     public void EndCombat()
     {
         combatEnded = true;
         strideDirection = Vector3.zero;
+        movementAmount = 0f;
+        airVelocity = Vector3.zero;
         if (animator != null) animator.speed = 0f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -256,16 +331,14 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private void UpdateLocomotion(bool shouldWalk)
     {
         if (!hasLocomotion || animator == null) return;
-        animator.SetFloat(WalkPlaybackSpeed, walkPlaybackRate);
-        if (attacking)
-        {
-            walking = shouldWalk;
-            return;
-        }
-        if (walking == shouldWalk) return;
+        animator.SetFloat(WalkPlaybackSpeed, walkPlaybackRate * movementAmount);
+        animator.SetFloat(SprintBlend, Mathf.SmoothStep(0f, 1f, sprintBlend));
         walking = shouldWalk;
-        animator.CrossFadeInFixedTime(walking ? WalkState : IdleState,
-            animationBlendDuration, 0);
+        if (attacking) return;
+        int desired = airborne ? JumpState : shouldWalk ? WalkState : IdleState;
+        if (desired == locomotionState) return;
+        locomotionState = desired;
+        animator.CrossFadeInFixedTime(desired, desired == JumpState ? 0.08f : animationBlendDuration, 0);
     }
 
     private void LateUpdate()
@@ -286,6 +359,10 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         if (!focused && initialized)
         {
             strideDirection = Vector3.zero;
+            movementAmount = 0f;
+            hasMovementInput = false;
+            sprintBlend = 0f;
+            airVelocity = Vector3.zero;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }

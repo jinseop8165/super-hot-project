@@ -9,12 +9,14 @@ public sealed class SuperhotWeaponGrip
     private readonly Arm left;
     private readonly List<Transform> fingers = new List<Transform>();
     private readonly List<Quaternion> fingerRotations = new List<Quaternion>();
+    private readonly List<Quaternion> fistRotations = new List<Quaternion>();
     private float weight;
 
     private sealed class Arm
     {
         public Transform upper, lower, hand;
         public Quaternion gripBasis;
+        public Vector3 upperLocalPosition;
     }
 
     public SuperhotWeaponGrip(Animator humanoid)
@@ -68,6 +70,15 @@ public sealed class SuperhotWeaponGrip
                     fingers.Add(finger);
                     fingerRotations.Add(finger.localRotation);
                 }
+                for (int i = 0; i < names.Length; i++)
+                {
+                    string name = names[i];
+                    if (name.Contains("Stretched") &&
+                        (name.Contains("Thumb") || name.Contains("Index") || name.Contains("Middle") || name.Contains("Ring") || name.Contains("Little")))
+                        pose.muscles[i] = name.Contains("Thumb") ? -0.3f : -0.85f;
+                }
+                handler.SetHumanPose(ref pose);
+                foreach (Transform finger in fingers) fistRotations.Add(finger.localRotation);
             }
             finally
             {
@@ -86,6 +97,7 @@ public sealed class SuperhotWeaponGrip
     {
         var arm = new Arm { upper = animator.GetBoneTransform(upper), lower = animator.GetBoneTransform(lower), hand = animator.GetBoneTransform(hand) };
         if (arm.upper == null || arm.lower == null || arm.hand == null) return null;
+        arm.upperLocalPosition = arm.upper.localPosition;
         Transform middleBone = animator.GetBoneTransform(middle);
         Transform indexBone = animator.GetBoneTransform(index);
         Transform littleBone = animator.GetBoneTransform(little);
@@ -96,9 +108,10 @@ public sealed class SuperhotWeaponGrip
         return arm;
     }
 
-    public void Apply(Transform weapon, Vector3 rightGrip, Vector3 leftGrip, bool holding, float deltaTime)
+    public void Apply(Transform weapon, Vector3 rightGrip, Vector3 leftGrip, bool holding, float deltaTime, Transform view = null, bool constrainWeapon = true)
     {
         if (right == null || left == null) return;
+        if (view != null) PlaceFirstPersonShoulders(view);
         weight = Mathf.MoveTowards(weight, holding ? 1f : 0f, deltaTime * 8f);
         if (weight <= 0f) return;
 
@@ -107,7 +120,7 @@ public sealed class SuperhotWeaponGrip
 
         // Pull the camera-mounted weapon into reach at steep aim angles. Move it as
         // one object so the muzzle, fingers and firing origin remain aligned.
-        if (holding)
+        if (holding && constrainWeapon)
         {
             for (int i = 0; i < 3; i++)
             {
@@ -120,6 +133,40 @@ public sealed class SuperhotWeaponGrip
             animator.transform.right * 0.65f - Vector3.up);
         Solve(left, weapon.TransformPoint(leftGrip), palm * left.gripBasis,
             -animator.transform.right * 0.65f - Vector3.up);
+    }
+
+    public void RestoreArmAnchors()
+    {
+        if (right != null) right.upper.localPosition = right.upperLocalPosition;
+        if (left != null) left.upper.localPosition = left.upperLocalPosition;
+    }
+
+    private void PlaceFirstPersonShoulders(Transform view)
+    {
+        // Only the player's arms follow the view. Keep the body, head and camera
+        // untouched, and leave enough reach for both hands inside the view frustum.
+        right.upper.position = view.TransformPoint(new Vector3(0.18f, -0.22f, -0.08f));
+        left.upper.position = view.TransformPoint(new Vector3(-0.18f, -0.22f, -0.08f));
+    }
+
+    public void ApplyPunch(Transform camera, float progress, float blend = 1f)
+    {
+        if (right == null || left == null) return;
+        PlaceFirstPersonShoulders(camera);
+        float gripWeight = weight;
+        weight = Mathf.Clamp01(blend);
+        for (int i = 0; i < fingers.Count; i++) fingers[i].localRotation = Quaternion.Slerp(fingers[i].localRotation, fistRotations[i], weight);
+        // The fist reaches the crosshair at the same 35% point as the melee hit.
+        float extension = progress < 0.35f
+            ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.08f, 0.35f, progress))
+            : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.75f, progress));
+        Vector3 target = Vector3.Lerp(new Vector3(0.19f, -0.12f, 0.24f),
+            new Vector3(0.025f, -0.035f, 0.48f), extension);
+        Quaternion palm = Quaternion.LookRotation(camera.right, camera.forward);
+        Solve(right, camera.TransformPoint(target), palm * right.gripBasis, camera.right - camera.up);
+        Solve(left, camera.TransformPoint(new Vector3(-0.17f, -0.12f, 0.27f)),
+            palm * left.gripBasis, -camera.right - camera.up);
+        weight = gripWeight;
     }
 
     private static void KeepWithinReach(Arm arm, Transform weapon, Vector3 socket)

@@ -15,7 +15,7 @@ public sealed class SuperhotPistol : MonoBehaviour
     private GameObject flash;
     private Material gunMaterial;
     private Material flashMaterial;
-    [SerializeField] private Vector3 restingPosition = new Vector3(0.14f, -0.24f, 0.25f);
+    [SerializeField] private Vector3 restingPosition = new Vector3(0.12f, -0.025f, 0.35f);
     [SerializeField] private Vector3 rightGripPosition = new Vector3(0f, -0.105f, -0.065f);
     [SerializeField] private Vector3 leftGripPosition = new Vector3(-0.045f, -0.1f, -0.025f);
     private SuperhotWeaponGrip handGrip;
@@ -25,7 +25,14 @@ public sealed class SuperhotPistol : MonoBehaviour
     private float recoil;
     private bool fireRequested;
 
-    private void Awake() => player = GetComponent<SuperhotPlayerIntro>();
+    private void Awake()
+    {
+        player = GetComponent<SuperhotPlayerIntro>();
+        // Unity can retain the old serialized pose across script reloads.
+        if ((restingPosition - new Vector3(0.14f, -0.24f, 0.25f)).sqrMagnitude < 0.00001f ||
+            (restingPosition - new Vector3(0.22f, -0.19f, 0.36f)).sqrMagnitude < 0.00001f)
+            restingPosition = new Vector3(0.12f, -0.025f, 0.35f);
+    }
 
     public void RequestFire()
     {
@@ -49,14 +56,19 @@ public sealed class SuperhotPistol : MonoBehaviour
             return;
         }
         if (weapon == null) CreateWeapon();
-        weapon.gameObject.SetActive(!player.IsMeleeAttacking);
+        float progress = player.MeleeProgress;
+        float holster = player.IsMeleeAttacking
+            ? Mathf.SmoothStep(0f, 1f, progress / 0.18f) * (1f - Mathf.SmoothStep(0f, 1f, (progress - 0.78f) / 0.22f)) : 0f;
+        weapon.gameObject.SetActive(holster < 0.995f);
         recoil = Mathf.MoveTowards(recoil, 0f, Time.unscaledDeltaTime * 6f);
         bool willFire = fireRequested && !player.IsMeleeAttacking &&
             Cursor.lockState == CursorLockMode.Locked && Time.unscaledTime >= nextShotTime;
         if (willFire) recoil = 1f;
-        weapon.localPosition = restingPosition + new Vector3(0f, recoil * 0.025f, -recoil * 0.055f);
-        weapon.localRotation = Quaternion.Euler(-recoil * 12f, 0f, 0f);
-        handGrip.Apply(weapon, rightGripPosition, leftGripPosition, !player.IsMeleeAttacking, Time.unscaledDeltaTime);
+        weapon.localPosition = restingPosition + new Vector3(0f, recoil * 0.025f - holster * 0.45f, -recoil * 0.055f);
+        weapon.localRotation = Quaternion.Euler(-recoil * 12f + holster * 45f, 0f, 0f);
+        handGrip?.Apply(weapon, rightGripPosition, leftGripPosition, true, Time.unscaledDeltaTime, player.PlayerCamera.transform, holster < 0.01f);
+        if (player.IsMeleeAttacking)
+            handGrip?.ApplyPunch(player.PlayerCamera.transform, progress, holster);
         if (willFire) Fire();
         fireRequested = false;
         flash.SetActive(Time.unscaledTime < flashUntil);
@@ -106,7 +118,7 @@ public sealed class SuperhotPistol : MonoBehaviour
 
     private void CreateWeapon()
     {
-        handGrip = new SuperhotWeaponGrip(GetComponentInChildren<Animator>());
+        handGrip = player.FirstPersonArms;
         gunMaterial = CreateMaterial(new Color(0.06f, 0.065f, 0.075f));
         flashMaterial = CreateMaterial(new Color(1f, 0.72f, 0.2f));
         weapon = new GameObject("Pistol").transform;

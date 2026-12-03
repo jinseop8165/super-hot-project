@@ -30,6 +30,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private CharacterController motor;
     private Animator animator;
     private SuperhotPistol pistol;
+    private SuperhotWeaponGrip meleeGrip;
     private bool animatorWasEnabled;
     private bool originalRootMotion;
     private float originalAnimatorSpeed;
@@ -53,13 +54,15 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private static readonly int JumpPlaybackSpeed = Animator.StringToHash("JumpPlaybackSpeed");
     private bool attacking;
     private bool meleeHitChecked;
-    private bool hasAttack;
-    private static readonly int AttackState = Animator.StringToHash("Base Layer.Attack");
+    private float attackElapsed;
+    private const float MeleeDuration = 0.75f;
     private static readonly int IdleState = Animator.StringToHash("Base Layer.Idle");
     private static readonly int WalkState = Animator.StringToHash("Base Layer.Walk");
     private static readonly int WalkPlaybackSpeed = Animator.StringToHash("WalkPlaybackSpeed");
     private Collider[] modelColliders;
     private bool[] colliderStates;
+    private SkinnedMeshRenderer[] bodyRenderers;
+    private bool[] originalOffscreenUpdates;
     private Vector3 eyeOffset;
     private Vector3 cameraStart;
     private Quaternion cameraStartRotation;
@@ -76,6 +79,8 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         playerCamera != null && playerCamera.isActiveAndEnabled;
     public Camera PlayerCamera => playerCamera;
     public bool IsMeleeAttacking => attacking;
+    public float MeleeProgress => Mathf.Clamp01(attackElapsed / MeleeDuration);
+    public SuperhotWeaponGrip FirstPersonArms => meleeGrip;
     private CursorLockMode originalCursorLock;
     private bool originalCursorVisible;
 
@@ -108,7 +113,6 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             animator.updateMode = AnimatorUpdateMode.UnscaledTime;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             hasLocomotion = animator.HasState(0, IdleState) && animator.HasState(0, WalkState);
-            hasAttack = animator.HasState(0, AttackState);
             if (hasLocomotion)
             {
                 locomotionState = IdleState;
@@ -129,6 +133,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             // Hold the idle pose during the opening camera movement.
             animator.speed = 0f;
         }
+        if (animator != null) meleeGrip = new SuperhotWeaponGrip(animator);
         eyeOffset.z += eyeForwardOffset;
 
         modelColliders = GetComponentsInChildren<Collider>();
@@ -146,6 +151,13 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         motor.skinWidth = 0.03f;
         motor.minMoveDistance = 0f;
 
+        bodyRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
+        originalOffscreenUpdates = new bool[bodyRenderers.Length];
+        for (int i = 0; i < bodyRenderers.Length; i++)
+        {
+            originalOffscreenUpdates[i] = bodyRenderers[i].updateWhenOffscreen;
+            bodyRenderers[i].updateWhenOffscreen = true;
+        }
         initialized = true;
         playerCamera.nearClipPlane = 0.05f;
         worldTime.SetGameplayPaused(true);
@@ -154,6 +166,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
 
     private void Update()
     {
+        meleeGrip?.RestoreArmAnchors();
         if (!initialized || combatEnded) return;
         if (!playing)
         {
@@ -198,11 +211,11 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         bool armed = pistol != null && pistol.isActiveAndEnabled;
         if (leftClick && armed && !attacking) pistol.RequestFire();
         bool meleeRequested = keyboard != null && keyboard.fKey.wasPressedThisFrame;
-        if ((meleeRequested || (leftClick && !armed)) && !attacking && !airborne && hasAttack)
+        if ((meleeRequested || (leftClick && !armed)) && !attacking && animator != null)
         {
             attacking = true;
             meleeHitChecked = false;
-            animator.CrossFadeInFixedTime(AttackState, 0.08f, 0, 0f);
+            attackElapsed = 0f;
         }
         transform.Rotate(0f, look.x, 0f);
         pitch = Mathf.Clamp(pitch - look.y, -85f, 85f);
@@ -215,7 +228,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
                     - ((keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed) ? 1f : 0f);
         }
         input = Vector2.ClampMagnitude(input, 1f);
-        bool wantsMove = !attacking && input.sqrMagnitude > 0.001f;
+        bool wantsMove = input.sqrMagnitude > 0.001f;
         hasMovementInput = wantsMove;
         if (wantsMove)
         {
@@ -228,9 +241,9 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         movementAmount = Mathf.MoveTowards(movementAmount, wantsMove ? 1f : 0f,
             dt / (wantsMove ? accelerationTime : stoppingTime));
         if (motor.isGrounded && verticalSpeed <= 0f) lastGroundedTime = Time.unscaledTime;
-        if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame && !attacking)
+        if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
             jumpPressedTime = Time.unscaledTime;
-        if (!airborne && !attacking && Time.unscaledTime - lastGroundedTime <= 0.1f &&
+        if (!airborne && Time.unscaledTime - lastGroundedTime <= 0.1f &&
             Time.unscaledTime - jumpPressedTime <= 0.12f)
         {
             airborne = true;
@@ -267,7 +280,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         rootDelta.y = 0f;
         Vector3 displacement = airborne ? airVelocity * physicsDt :
             strideDirection * Mathf.Max(0f, Vector3.Dot(rootDelta, transform.forward));
-        if (attacking || Cursor.lockState != CursorLockMode.Locked) displacement = Vector3.zero;
+        if (Cursor.lockState != CursorLockMode.Locked) displacement = Vector3.zero;
         Vector3 before = transform.position;
         CollisionFlags collisions = motor.Move(displacement + Vector3.up * verticalSpeed * physicsDt);
         if ((collisions & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0f;
@@ -292,9 +305,9 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
 
     private void UpdateAttack()
     {
-        if (!attacking || animator == null || animator.IsInTransition(0)) return;
-        AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
-        if (state.fullPathHash == AttackState && state.normalizedTime >= 0.35f && !meleeHitChecked)
+        if (!attacking) return;
+        attackElapsed += Time.unscaledDeltaTime;
+        if (MeleeProgress >= 0.35f && !meleeHitChecked)
         {
             meleeHitChecked = true;
             RaycastHit closest = default;
@@ -311,10 +324,8 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             if (found)
                 closest.collider.GetComponentInParent<SuperhotHealth>()?.ApplyDamage(1, GetComponent<SuperhotHealth>(), closest.point, playerCamera.transform.forward);
         }
-        if (state.fullPathHash != AttackState || state.normalizedTime < 1f) return;
+        if (MeleeProgress < 1f) return;
         attacking = false;
-        locomotionState = airborne ? JumpState : walking ? WalkState : IdleState;
-        animator.CrossFadeInFixedTime(locomotionState, animationBlendDuration, 0);
     }
 
     public void EndCombat()
@@ -334,7 +345,6 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         animator.SetFloat(WalkPlaybackSpeed, walkPlaybackRate * movementAmount);
         animator.SetFloat(SprintBlend, Mathf.SmoothStep(0f, 1f, sprintBlend));
         walking = shouldWalk;
-        if (attacking) return;
         int desired = airborne ? JumpState : shouldWalk ? WalkState : IdleState;
         if (desired == locomotionState) return;
         locomotionState = desired;
@@ -346,6 +356,8 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         if (!initialized || !playing) return;
         playerCamera.transform.SetPositionAndRotation(transform.TransformPoint(eyeOffset),
             transform.rotation * Quaternion.Euler(pitch, 0f, 0f));
+        if (attacking && animator != null && (pistol == null || !pistol.isActiveAndEnabled))
+            meleeGrip?.ApplyPunch(playerCamera.transform, MeleeProgress);
     }
 
     private static void LockCursor()
@@ -371,6 +383,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private void OnDisable()
     {
         if (!initialized) return;
+        meleeGrip?.RestoreArmAnchors();
         if (worldTime != null && worldTime.isActiveAndEnabled) worldTime.SetGameplayPaused(false);
         if (playerCamera != null)
         {
@@ -388,6 +401,8 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         if (motor != null) { motor.enabled = false; Destroy(motor); }
         for (int i = 0; i < modelColliders.Length; i++)
             if (modelColliders[i] != null) modelColliders[i].enabled = colliderStates[i];
+        for (int i = 0; i < bodyRenderers.Length; i++)
+            if (bodyRenderers[i] != null) bodyRenderers[i].updateWhenOffscreen = originalOffscreenUpdates[i];
         Cursor.lockState = originalCursorLock;
         Cursor.visible = originalCursorVisible;
         initialized = false;

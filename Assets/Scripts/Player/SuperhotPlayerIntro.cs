@@ -31,6 +31,8 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private Animator animator;
     private SuperhotPistol pistol;
     private SuperhotWeaponGrip meleeGrip;
+    private SuperhotDirectionalPose directionalPose;
+    private static readonly int BackwardWalkState = Animator.StringToHash("Base Layer.BackwardWalk");
     private bool animatorWasEnabled;
     private bool originalRootMotion;
     private float originalAnimatorSpeed;
@@ -134,6 +136,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             animator.speed = 0f;
         }
         if (animator != null) meleeGrip = new SuperhotWeaponGrip(animator);
+        directionalPose = new SuperhotDirectionalPose(animator, transform);
         eyeOffset.z += eyeForwardOffset;
 
         modelColliders = GetComponentsInChildren<Collider>();
@@ -259,6 +262,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             Vector3 desired = strideDirection * movementAmount * Mathf.Lerp(walkReferenceSpeed, sprintReferenceSpeed, Mathf.SmoothStep(0f, 1f, sprintBlend));
             airVelocity = Vector3.MoveTowards(airVelocity, desired, 5f * dt);
         }
+        directionalPose.UpdateDirection(strideDirection * movementAmount, dt);
         UpdateLocomotion(movementAmount > 0.015f);
         // Report the latest measured speed on every Update, including frames where
         // Unity does not evaluate a new animation pose.
@@ -279,7 +283,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         Vector3 rootDelta = animator.deltaPosition;
         rootDelta.y = 0f;
         Vector3 displacement = airborne ? airVelocity * physicsDt :
-            strideDirection * Mathf.Max(0f, Vector3.Dot(rootDelta, transform.forward));
+            strideDirection * Mathf.Abs(Vector3.Dot(rootDelta, transform.forward));
         if (Cursor.lockState != CursorLockMode.Locked) displacement = Vector3.zero;
         Vector3 before = transform.position;
         CollisionFlags collisions = motor.Move(displacement + Vector3.up * verticalSpeed * physicsDt);
@@ -345,7 +349,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         animator.SetFloat(WalkPlaybackSpeed, walkPlaybackRate * movementAmount);
         animator.SetFloat(SprintBlend, Mathf.SmoothStep(0f, 1f, sprintBlend));
         walking = shouldWalk;
-        int desired = airborne ? JumpState : shouldWalk ? WalkState : IdleState;
+        int desired = airborne ? JumpState : shouldWalk ? (directionalPose.Backwards ? BackwardWalkState : WalkState) : IdleState;
         if (desired == locomotionState) return;
         locomotionState = desired;
         animator.CrossFadeInFixedTime(desired, desired == JumpState ? 0.08f : animationBlendDuration, 0);
@@ -354,6 +358,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private void LateUpdate()
     {
         if (!initialized || !playing) return;
+        directionalPose?.Apply(airborne ? 0.3f : 1f);
         playerCamera.transform.SetPositionAndRotation(transform.TransformPoint(eyeOffset),
             transform.rotation * Quaternion.Euler(pitch, 0f, 0f));
         if (attacking && animator != null && (pistol == null || !pistol.isActiveAndEnabled))

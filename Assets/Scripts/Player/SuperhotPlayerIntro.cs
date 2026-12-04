@@ -76,9 +76,12 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private bool playing;
     private bool initialized;
     private bool combatEnded;
+    internal bool InputBlockedByIntro { get; set; }
+    internal float CameraArrivalProgress => Mathf.Clamp01(elapsed / Mathf.Max(.01f, introDuration));
 
     public bool IsCameraReady => initialized && playing && !combatEnded &&
-        playerCamera != null && playerCamera.isActiveAndEnabled;
+        playerCamera != null && playerCamera.isActiveAndEnabled &&
+        motor != null && motor.enabled;
     public Camera PlayerCamera => playerCamera;
     public bool IsMeleeAttacking => attacking;
     public float MeleeProgress => Mathf.Clamp01(attackElapsed / MeleeDuration);
@@ -187,6 +190,8 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             }
             return;
         }
+
+        if (InputBlockedByIntro) return;
 
         UpdateAttack();
         Keyboard keyboard = Keyboard.current;

@@ -43,9 +43,12 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private float verticalSpeed;
     private bool playing;
     private bool initialized;
+    internal bool InputBlockedByIntro { get; set; }
+    internal float CameraArrivalProgress => Mathf.Clamp01(elapsed / Mathf.Max(.01f, introDuration));
 
     public bool IsCameraReady => initialized && playing &&
-        playerCamera != null && playerCamera.isActiveAndEnabled;
+        playerCamera != null && playerCamera.isActiveAndEnabled &&
+        motor != null && motor.enabled;
     private CursorLockMode originalCursorLock;
     private bool originalCursorVisible;
 
@@ -138,6 +141,8 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
             }
             return;
         }
+
+        if (InputBlockedByIntro) return;
 
         Keyboard keyboard = Keyboard.current;
         Mouse mouse = Mouse.current;

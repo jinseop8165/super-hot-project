@@ -129,6 +129,7 @@ GameObject:
   m_Component:
   - component: {fileID: 323397110}
   - component: {fileID: 323397109}
+  - component: {fileID: 323397111}
   m_Layer: 0
   m_Name: SUPERHOT_IntroSequence
   m_TagString: Untagged
@@ -148,26 +149,29 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 234c861c578c7b14380e5010f10a5a98, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SuperhotIntroSequence
-  gameplaySceneName: Stage_Gyeongbin_Detailed
-  customFont: {fileID: 12800000, guid: 8cb321c515111e84ab8bef3315b8d936, type: 3}
+  gameplaySceneName: GameMapScene
+  customFont: {fileID: 12800000, guid: 60a8e4ed330d9ae4c9ac3864f31f0067, type: 3}
   koreanFont: {fileID: 12800000, guid: 80bc69106dc7d6649929d754e015044b, type: 3}
-  countdownInterval: 0.5
-  titleInterval: 1.5
+  minimumLoadingDuration: 2.2
+  titleInterval: 0.53
   transitionDuration: 1.5
-  titleCrossfadeDuration: 0.42
-  titleGapDuration: 0.12
-  cameraWaitTimeout: 1.5
-  createTemporaryCameraIfMissing: 0
-  glowIntensity: 0.871
-  subtleNoiseOpacity: 0.045
-  subtleScanlineOpacity: 0.303
-  reflectionOpacity: 0.09
-  chromaticFringeOpacity: 0.1
-  scanlineDriftSpeed: 0.14
-  textGlowIntensity: 0.4
-  textGlowRadius: 4
-  textAfterimageOpacity: 0.07
-  textAfterimageOffset: 2.5
+  titleCrossfadeDuration: 0.1
+  titleGapDuration: 0.055
+  cameraArrivalTimeout: 12
+  crtDisplay: {fileID: 323397111}
+--- !u!114 &323397111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 323397108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a052984ba8146a9bb802a69365a101d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::IntroCrtDisplay
+  glassMaterial: {fileID: 2100000, guid: 64791ba2592446e49f15ae786691a215, type: 2}
 --- !u!4 &323397110
 Transform:
   m_ObjectHideFlags: 0

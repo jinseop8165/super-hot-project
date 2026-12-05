@@ -102,14 +102,17 @@ public sealed class SuperhotPistol : MonoBehaviour
     {
         if (Time.unscaledTime < activeUntil)
             SuperhotTimeController.Instance?.ReportPlayerActivity(1f);
-        // [Throw] Pick up the gun you are looking at with E while unarmed.
+        // [Throw] Pick up the gun you are looking at with E (armed or not).
         if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) TryPickup();
     }
 
-    /// <summary>Pick up the dropped gun under the crosshair. Returns true if one was picked up.</summary>
+    /// <summary>
+    /// Pick up the dropped gun under the crosshair (also while armed: swaps for a full magazine).
+    /// Returns true if one was picked up.
+    /// </summary>
     public bool TryPickup()
     {
-        if (hasWeapon || !player.IsCameraReady || Cursor.lockState != CursorLockMode.Locked) return false;
+        if (IsThrowing || !player.IsCameraReady || Cursor.lockState != CursorLockMode.Locked) return false;
         SuperhotWeaponPickup pickup = LookedAtPickup();
         if (pickup == null) return false;
         pickup.Collect();
@@ -403,16 +406,13 @@ public sealed class SuperhotPistol : MonoBehaviour
         string ammoText = hasWeapon ? $"AMMO  {new string('|', ammo)}{new string('.', Mathf.Max(0, magazineSize - ammo))}  {ammo}/{magazineSize}"
             : "UNARMED";
         GUI.Label(new Rect(Screen.width - 420f, Screen.height - 60f, 400f, 40f), ammoText, hudStyle);
-        if (hasWeapon && ammo == 0 && !IsThrowing)
+        string prompt = null;
+        if (!IsThrowing && LookedAtPickup() != null) prompt = hasWeapon ? "[E] PICK UP" : "[E / CLICK] PICK UP";
+        else if (hasWeapon && ammo == 0 && !IsThrowing) prompt = "CLICK TO THROW";
+        if (prompt != null)
         {
             hudStyle.alignment = TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(Screen.width * 0.5f - 200f, Screen.height * 0.5f + 30f, 400f, 30f), "CLICK TO THROW", hudStyle);
-            hudStyle.alignment = TextAnchor.LowerRight;
-        }
-        else if (!hasWeapon && LookedAtPickup() != null)
-        {
-            hudStyle.alignment = TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(Screen.width * 0.5f - 200f, Screen.height * 0.5f + 30f, 400f, 30f), "[E / CLICK] PICK UP", hudStyle);
+            GUI.Label(new Rect(Screen.width * 0.5f - 200f, Screen.height * 0.5f + 30f, 400f, 30f), prompt, hudStyle);
             hudStyle.alignment = TextAnchor.LowerRight;
         }
         GUI.color = previous;

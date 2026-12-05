@@ -9,7 +9,6 @@ using UnityEngine;
 public sealed class SuperhotWeaponPickup : MonoBehaviour
 {
     private static readonly List<SuperhotWeaponPickup> Active = new List<SuperhotWeaponPickup>();
-    private const int IgnoreRaycastLayer = 2; // bullets and melee checks pass through dropped guns
 
     /// <summary>Detach <paramref name="weapon"/> from its owner and let it fall as a pick-up.</summary>
     public static SuperhotWeaponPickup Drop(Transform weapon, Vector3 velocity)
@@ -19,7 +18,6 @@ public sealed class SuperhotWeaponPickup : MonoBehaviour
         Transform flash = SuperhotThrownWeapon.FindChild(weapon, "Muzzle Flash");
         if (flash != null) flash.gameObject.SetActive(false);
         foreach (Collider old in weapon.GetComponentsInChildren<Collider>(true)) Destroy(old);
-        foreach (Transform part in weapon.GetComponentsInChildren<Transform>(true)) part.gameObject.layer = IgnoreRaycastLayer;
 
         BoxCollider box = weapon.gameObject.AddComponent<BoxCollider>();
         Bounds bounds = SuperhotThrownWeapon.LocalMeshBounds(weapon);
@@ -29,6 +27,8 @@ public sealed class SuperhotWeaponPickup : MonoBehaviour
         Rigidbody body = weapon.gameObject.AddComponent<Rigidbody>();
         body.mass = 1f;
         body.interpolation = RigidbodyInterpolation.Interpolate;
+        // Keep the gun on the Default layer and use continuous collision so it never sinks into the floor.
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         body.linearVelocity = velocity + Vector3.up * 1.5f;
         body.angularVelocity = Random.insideUnitSphere * 4f;
 
@@ -69,12 +69,25 @@ public sealed class SuperhotWeaponPickup : MonoBehaviour
             // Allow a little more slack the further away the gun is.
             float offset = (toPickup - view.forward * along).magnitude;
             if (offset > radius + along * 0.08f || offset >= bestOffset) continue;
-            if (Physics.Raycast(view.position, toPickup.normalized, toPickup.magnitude - 0.05f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+            if (IsBlocked(view.position, toPickup)) continue;
             bestOffset = offset;
             best = pickup;
         }
         return best;
+    }
+
+    // Only fixed scenery (walls, floors) hides a gun. Loose things lying around it, such as
+    // body fragments from the enemy that dropped it or a thrown pistol, do not.
+    private static bool IsBlocked(Vector3 origin, Vector3 toPickup)
+    {
+        foreach (RaycastHit hit in Physics.RaycastAll(origin, toPickup.normalized, toPickup.magnitude - 0.05f,
+                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.attachedRigidbody != null) continue;
+            if (hit.collider is CharacterController) continue;
+            return true;
+        }
+        return false;
     }
 
     public void Collect() => Destroy(gameObject);

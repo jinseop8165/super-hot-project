@@ -2,13 +2,15 @@ using UnityEngine;
 
 /// <summary>
 /// A pistol thrown by the player. Flies with physics (so it slows down with world time),
-/// knocks down the first enemy it hits, then lies on the floor for a few seconds.
+/// kills the first enemy it hits in one blow, then lies on the floor for a few seconds.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class SuperhotThrownWeapon : MonoBehaviour
 {
     [Tooltip("Minimum impact speed that still counts as a hit (metres per second).")]
     [SerializeField, Min(0f)] private float minimumHitSpeed = 2f;
+    [Tooltip("Damage dealt on impact. Large enough to knock down any enemy in one hit.")]
+    [SerializeField, Min(1)] private int damage = 9999;
     [Tooltip("Seconds before the thrown pistol disappears.")]
     [SerializeField, Min(0.5f)] private float lifetime = 8f;
 
@@ -52,7 +54,7 @@ public sealed class SuperhotThrownWeapon : MonoBehaviour
         SuperhotHealth target = collision.collider.GetComponentInParent<SuperhotHealth>();
         if (target == null || target == ownerHealth) return;
         Vector3 point = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
-        target.ApplyDamage(1, ownerHealth, point, -collision.relativeVelocity.normalized);
+        target.ApplyDamage(damage, ownerHealth, point, -collision.relativeVelocity.normalized);
     }
 
     /// <summary>Bounds of every mesh under <paramref name="root"/>, in root space.</summary>

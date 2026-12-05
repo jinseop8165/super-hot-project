@@ -18,6 +18,13 @@ public sealed class SuperhotPistol : MonoBehaviour
     [SerializeField] private Vector3 restingPosition = new Vector3(0.12f, -0.025f, 0.35f);
     [SerializeField] private Vector3 rightGripPosition = new Vector3(0f, -0.105f, -0.065f);
     [SerializeField] private Vector3 leftGripPosition = new Vector3(-0.045f, -0.1f, -0.025f);
+    // [Model] Optional pistol prefab. It needs child objects named RightGrip,
+    // LeftGrip and Muzzle; their positions replace the grip values above.
+    [Header("Model (optional)")]
+    [Tooltip("Pistol prefab with children named RightGrip, LeftGrip and Muzzle. Leave empty to use the built-in box pistol.")]
+    [SerializeField] private GameObject weaponPrefab;
+    [Tooltip("Paint the model flat SUPERHOT black instead of using its own materials.")]
+    [SerializeField] private bool flatGunColor = true;
     private SuperhotWeaponGrip handGrip;
     private float nextShotTime;
     private float activeUntil;
@@ -121,6 +128,59 @@ public sealed class SuperhotPistol : MonoBehaviour
         handGrip = player.FirstPersonArms;
         gunMaterial = CreateMaterial(new Color(0.06f, 0.065f, 0.075f));
         flashMaterial = CreateMaterial(new Color(1f, 0.72f, 0.2f));
+        if (weaponPrefab != null) CreateWeaponFromPrefab();
+        else CreateBoxWeapon();
+        flash = Primitive("Muzzle Flash", PrimitiveType.Sphere, muzzle, Vector3.zero,
+            new Vector3(0.07f, 0.07f, 0.13f), flashMaterial);
+        flash.SetActive(false);
+    }
+
+    // [Model] Spawn the pistol prefab and read the hand and muzzle sockets from it.
+    private void CreateWeaponFromPrefab()
+    {
+        GameObject instance = Instantiate(weaponPrefab, player.PlayerCamera.transform, false);
+        instance.name = "Pistol";
+        weapon = instance.transform;
+        weapon.localPosition = restingPosition;
+        weapon.localRotation = Quaternion.identity;
+        foreach (Collider collider in instance.GetComponentsInChildren<Collider>(true))
+        {
+            collider.enabled = false;
+            Destroy(collider);
+        }
+        Transform rightSocket = FindChild(weapon, "RightGrip");
+        Transform leftSocket = FindChild(weapon, "LeftGrip");
+        muzzle = FindChild(weapon, "Muzzle");
+        if (rightSocket != null) rightGripPosition = weapon.InverseTransformPoint(rightSocket.position);
+        if (leftSocket != null) leftGripPosition = weapon.InverseTransformPoint(leftSocket.position);
+        if (rightSocket == null || leftSocket == null)
+            Debug.LogWarning("Pistol prefab is missing RightGrip or LeftGrip; using the Inspector grip values.", this);
+        if (muzzle == null)
+        {
+            Debug.LogWarning("Pistol prefab is missing Muzzle; using a default muzzle position.", this);
+            muzzle = new GameObject("Muzzle").transform;
+            muzzle.SetParent(weapon, false);
+            muzzle.localPosition = new Vector3(0f, 0.03f, 0.25f);
+        }
+        if (!flatGunColor) return;
+        foreach (Renderer renderer in instance.GetComponentsInChildren<Renderer>(true))
+        {
+            var materials = new Material[renderer.sharedMaterials.Length];
+            for (int i = 0; i < materials.Length; i++) materials[i] = gunMaterial;
+            renderer.sharedMaterials = materials;
+        }
+    }
+
+    private static Transform FindChild(Transform root, string name)
+    {
+        foreach (Transform child in root.GetComponentsInChildren<Transform>(true))
+            if (child.name == name) return child;
+        return null;
+    }
+
+    // Original box pistol, used when no prefab is assigned.
+    private void CreateBoxWeapon()
+    {
         weapon = new GameObject("Pistol").transform;
         weapon.SetParent(player.PlayerCamera.transform, false);
         weapon.localPosition = restingPosition;
@@ -136,9 +196,6 @@ public sealed class SuperhotPistol : MonoBehaviour
         muzzle = new GameObject("Muzzle").transform;
         muzzle.SetParent(weapon, false);
         muzzle.localPosition = new Vector3(0f, 0.03f, 0.25f);
-        flash = Primitive("Muzzle Flash", PrimitiveType.Sphere, muzzle, Vector3.zero,
-            new Vector3(0.07f, 0.07f, 0.13f), flashMaterial);
-        flash.SetActive(false);
     }
 
     private static Material CreateMaterial(Color color)

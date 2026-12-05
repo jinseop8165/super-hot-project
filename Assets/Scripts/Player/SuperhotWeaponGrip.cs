@@ -12,6 +12,16 @@ public sealed class SuperhotWeaponGrip
     private readonly List<Quaternion> fistRotations = new List<Quaternion>();
     private float weight;
 
+    // [Grip] Finger curl while holding the pistol (-1 = fully curled, 0 = straight).
+    private const float GripFingerCurl = -1f;
+    private const float GripTriggerCurl = -0.45f;  // right index rests on the trigger
+    private const float GripThumbCurl = -0.35f;
+    // [Grip] Finger curl for the melee fist (original values).
+    private const float FistFingerCurl = -0.85f;
+    private const float FistThumbCurl = -0.3f;
+    // [Grip] Side-to-side spread of the four fingers (0 = closed together, neutral).
+    private const float FingerSpread = 0f;
+
     private sealed class Arm
     {
         public Transform upper, lower, hand;
@@ -56,9 +66,17 @@ public sealed class SuperhotWeaponGrip
                 for (int i = 0; i < names.Length; i++)
                 {
                     string name = names[i];
-                    if (!name.Contains("Stretched") ||
-                        !(name.Contains("Thumb") || name.Contains("Index") || name.Contains("Middle") || name.Contains("Ring") || name.Contains("Little"))) continue;
-                    pose.muscles[i] = name.Contains("Thumb") ? -0.1f : name.StartsWith("Right") && name.Contains("Index") ? -0.3f : -0.65f;
+                    if (!IsFingerMuscle(name)) continue;
+                    // [Grip] Close the fingers together so they wrap the grip as one.
+                    if (name.Contains("Spread"))
+                    {
+                        if (!name.Contains("Thumb")) pose.muscles[i] = FingerSpread;
+                        continue;
+                    }
+                    if (!name.Contains("Stretched")) continue;
+                    pose.muscles[i] = name.Contains("Thumb") ? GripThumbCurl
+                        : name.StartsWith("Right") && name.Contains("Index") ? GripTriggerCurl
+                        : GripFingerCurl;
                 }
                 handler.SetHumanPose(ref pose);
                 foreach (HumanBodyBones bone in System.Enum.GetValues(typeof(HumanBodyBones)))
@@ -73,9 +91,8 @@ public sealed class SuperhotWeaponGrip
                 for (int i = 0; i < names.Length; i++)
                 {
                     string name = names[i];
-                    if (name.Contains("Stretched") &&
-                        (name.Contains("Thumb") || name.Contains("Index") || name.Contains("Middle") || name.Contains("Ring") || name.Contains("Little")))
-                        pose.muscles[i] = name.Contains("Thumb") ? -0.3f : -0.85f;
+                    if (name.Contains("Stretched") && IsFingerMuscle(name))
+                        pose.muscles[i] = name.Contains("Thumb") ? FistThumbCurl : FistFingerCurl;
                 }
                 handler.SetHumanPose(ref pose);
                 foreach (Transform finger in fingers) fistRotations.Add(finger.localRotation);
@@ -91,6 +108,10 @@ public sealed class SuperhotWeaponGrip
             }
         }
     }
+
+    private static bool IsFingerMuscle(string name) =>
+        name.Contains("Thumb") || name.Contains("Index") || name.Contains("Middle") ||
+        name.Contains("Ring") || name.Contains("Little");
 
     private Arm CreateArm(HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones hand,
         HumanBodyBones middle, HumanBodyBones index, HumanBodyBones little)

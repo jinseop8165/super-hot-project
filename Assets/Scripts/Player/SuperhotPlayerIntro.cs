@@ -61,6 +61,10 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private static readonly int IdleState = Animator.StringToHash("Base Layer.Idle");
     private static readonly int WalkState = Animator.StringToHash("Base Layer.Walk");
     private static readonly int WalkPlaybackSpeed = Animator.StringToHash("WalkPlaybackSpeed");
+    // [Strafe] Optional sideways states. If the controller lacks them, nothing changes.
+    private static readonly int StrafeLeftState = Animator.StringToHash("Base Layer.StrafeLeft");
+    private static readonly int StrafeRightState = Animator.StringToHash("Base Layer.StrafeRight");
+    private bool hasStrafe;
     private Collider[] modelColliders;
     private bool[] colliderStates;
     private SkinnedMeshRenderer[] bodyRenderers;
@@ -140,6 +144,9 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         }
         if (animator != null) meleeGrip = new SuperhotWeaponGrip(animator);
         directionalPose = new SuperhotDirectionalPose(animator, transform);
+        // [Strafe] Use strafe clips only when both states exist in the Base Layer.
+        hasStrafe = animator != null && animator.HasState(0, StrafeLeftState) && animator.HasState(0, StrafeRightState);
+        directionalPose.UseStrafeClips = hasStrafe;
         eyeOffset.z += eyeForwardOffset;
 
         modelColliders = GetComponentsInChildren<Collider>();
@@ -287,8 +294,11 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         verticalSpeed += Physics.gravity.y * physicsDt;
         Vector3 rootDelta = animator.deltaPosition;
         rootDelta.y = 0f;
-        Vector3 displacement = airborne ? airVelocity * physicsDt :
-            strideDirection * Mathf.Abs(Vector3.Dot(rootDelta, transform.forward));
+        // [Strafe] Strafe clips travel sideways, so their forward component is ~0.
+        // Use the full horizontal stride for them; keep the original rule otherwise.
+        bool strafing = locomotionState == StrafeLeftState || locomotionState == StrafeRightState;
+        float stride = strafing ? rootDelta.magnitude : Mathf.Abs(Vector3.Dot(rootDelta, transform.forward));
+        Vector3 displacement = airborne ? airVelocity * physicsDt : strideDirection * stride;
         if (Cursor.lockState != CursorLockMode.Locked) displacement = Vector3.zero;
         Vector3 before = transform.position;
         CollisionFlags collisions = motor.Move(displacement + Vector3.up * verticalSpeed * physicsDt);
@@ -354,10 +364,19 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         animator.SetFloat(WalkPlaybackSpeed, walkPlaybackRate * movementAmount);
         animator.SetFloat(SprintBlend, Mathf.SmoothStep(0f, 1f, sprintBlend));
         walking = shouldWalk;
-        int desired = airborne ? JumpState : shouldWalk ? (directionalPose.Backwards ? BackwardWalkState : WalkState) : IdleState;
+        int desired = airborne ? JumpState : shouldWalk ? WalkDirectionState() : IdleState;
         if (desired == locomotionState) return;
         locomotionState = desired;
         animator.CrossFadeInFixedTime(desired, desired == JumpState ? 0.08f : animationBlendDuration, 0);
+    }
+
+    // [Strafe] Choose the walk clip that matches the travel direction.
+    private int WalkDirectionState()
+    {
+        if (directionalPose.Backwards) return BackwardWalkState;
+        if (hasStrafe && directionalPose.Strafe > 0) return StrafeRightState;
+        if (hasStrafe && directionalPose.Strafe < 0) return StrafeLeftState;
+        return WalkState;
     }
 
     private void LateUpdate()

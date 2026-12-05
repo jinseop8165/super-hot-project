@@ -15,17 +15,17 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     [SerializeField, Range(0.05f, 0.3f)] private float eyeForwardOffset = 0.22f;
     [Header("Movement")]
     [SerializeField, Min(0.01f)] private float mouseSensitivity = 0.12f;
-    [SerializeField, Min(0.05f)] private float accelerationTime = 0.14f;
-    [SerializeField, Min(0.05f)] private float stoppingTime = 0.28f;
-    [SerializeField, Min(0.1f)] private float sprintTransitionTime = 0.55f;
+    [SerializeField, Min(0.05f)] private float accelerationTime = 0.1f;
+    [SerializeField, Min(0.05f)] private float stoppingTime = 0.2f;
+    [SerializeField, Min(0.1f)] private float sprintTransitionTime = 0.4f;
     [SerializeField, Min(0.1f)] private float jumpHeight = 1.2f;
-    [SerializeField, Min(0.1f)] private float sprintReferenceSpeed = 2.84f;
-    [SerializeField, Min(0.1f)] private float walkReferenceSpeed = 1.31f;
+    [SerializeField, Min(0.1f)] private float sprintReferenceSpeed = 3.69f;
+    [SerializeField, Min(0.1f)] private float walkReferenceSpeed = 1.7f;
     [SerializeField, Min(0.1f)] private float jumpClipDuration = 1.2f;
     [Header("Animation")]
     [SerializeField, Min(0.01f)] private float animationBlendDuration = 0.15f;
     [Tooltip("Changes the footstep cadence and the distance travelled together.")]
-    [SerializeField, Range(0.5f, 1.5f)] private float walkPlaybackRate = 1f;
+    [SerializeField, Range(0.5f, 1.5f)] private float walkPlaybackRate = 1.3f;
 
     private CharacterController motor;
     private Animator animator;

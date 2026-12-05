@@ -132,9 +132,10 @@ public sealed class SuperhotWeaponGrip
     public void Apply(Transform weapon, Vector3 rightGrip, Vector3 leftGrip, bool holding, float deltaTime, Transform view = null, bool constrainWeapon = true)
     {
         if (right == null || left == null) return;
-        if (view != null) PlaceFirstPersonShoulders(view);
         weight = Mathf.MoveTowards(weight, holding ? 1f : 0f, deltaTime * 8f);
+        // [Punch] When the hands let go, leave the arms entirely to the animation.
         if (weight <= 0f) return;
+        if (view != null) PlaceFirstPersonShoulders(view, weight);
 
         for (int i = 0; i < fingers.Count; i++)
             fingers[i].localRotation = Quaternion.Slerp(fingers[i].localRotation, fingerRotations[i], weight);
@@ -162,12 +163,12 @@ public sealed class SuperhotWeaponGrip
         if (left != null) left.upper.localPosition = left.upperLocalPosition;
     }
 
-    private void PlaceFirstPersonShoulders(Transform view)
+    private void PlaceFirstPersonShoulders(Transform view, float blend = 1f)
     {
         // Only the player's arms follow the view. Keep the body, head and camera
         // untouched, and leave enough reach for both hands inside the view frustum.
-        right.upper.position = view.TransformPoint(new Vector3(0.18f, -0.22f, -0.08f));
-        left.upper.position = view.TransformPoint(new Vector3(-0.18f, -0.22f, -0.08f));
+        right.upper.position = Vector3.Lerp(right.upper.position, view.TransformPoint(new Vector3(0.18f, -0.22f, -0.08f)), blend);
+        left.upper.position = Vector3.Lerp(left.upper.position, view.TransformPoint(new Vector3(-0.18f, -0.22f, -0.08f)), blend);
     }
 
     public void ApplyPunch(Transform camera, float progress, float blend = 1f)
@@ -188,6 +189,32 @@ public sealed class SuperhotWeaponGrip
         Solve(left, camera.TransformPoint(new Vector3(-0.17f, -0.12f, 0.27f)),
             palm * left.gripBasis, -camera.right - camera.up);
         weight = gripWeight;
+    }
+
+    // [Punch] Keep the animated arm motion (bend, extension, timing), but hang the arms from
+    // view-relative shoulders and swing each arm so it points at the crosshair. The punch clip
+    // was authored with a torso twist; without the twist its arms would point sideways.
+    private static readonly Vector3 PunchShoulderRight = new Vector3(0.18f, -0.22f, -0.08f);
+    private static readonly Vector3 PunchShoulderLeft = new Vector3(-0.18f, -0.22f, -0.08f);
+    // [Punch] Where each fist aims, relative to the camera (slightly below and inside the crosshair).
+    private static readonly Vector3 PunchAimRight = new Vector3(0.04f, -0.06f, 0.55f);
+    private static readonly Vector3 PunchAimLeft = new Vector3(-0.04f, -0.06f, 0.55f);
+
+    public void ApplyAnimatedArmsToView(Transform view, Transform body, float blend)
+    {
+        if (right == null || left == null || blend <= 0f) return;
+        AimArm(right, view.TransformPoint(PunchShoulderRight), view.TransformPoint(PunchAimRight), blend);
+        AimArm(left, view.TransformPoint(PunchShoulderLeft), view.TransformPoint(PunchAimLeft), blend);
+    }
+
+    private static void AimArm(Arm arm, Vector3 shoulder, Vector3 aim, float blend)
+    {
+        arm.upper.position = Vector3.Lerp(arm.upper.position, shoulder, blend);
+        Vector3 current = arm.hand.position - arm.upper.position;
+        Vector3 desired = aim - arm.upper.position;
+        if (current.sqrMagnitude < 0.000001f || desired.sqrMagnitude < 0.000001f) return;
+        Quaternion swing = Quaternion.FromToRotation(current, desired);
+        arm.upper.rotation = Quaternion.Slerp(Quaternion.identity, swing, blend) * arm.upper.rotation;
     }
 
     private static void KeepWithinReach(Arm arm, Transform weapon, Vector3 socket)

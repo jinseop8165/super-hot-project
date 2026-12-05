@@ -118277,6 +118277,13 @@ MonoBehaviour:
   leftGripPosition: {x: -0.045, y: -0.1, z: -0.025}
   weaponPrefab: {fileID: 2409539099103266141, guid: db85ce1c19a1ff447ad0b4653c57d582, type: 3}
   flatGunColor: 1
+  recoilKickBack: 0.06
+  recoilKickUp: 0.015
+  recoilKickPitch: 14
+  recoilKickYaw: 1.5
+  recoilKickRoll: 4
+  recoilStiffness: 220
+  recoilDamping: 20
 --- !u!114 &786210011
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -141641,6 +141648,10 @@ MonoBehaviour:
   jumpClipDuration: 1.2
   animationBlendDuration: 0.15
   walkPlaybackRate: 1
+  punchMoveSpeedMultiplier: 1.4
+  meleeDuration: 0.8
+  meleeHitPoint: 0.48
+  sprintPlaybackMultiplier: 1.5
 --- !u!4 &943450097 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}

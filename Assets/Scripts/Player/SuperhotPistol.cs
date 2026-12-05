@@ -26,10 +26,30 @@ public sealed class SuperhotPistol : MonoBehaviour
     [Tooltip("Paint the model flat SUPERHOT black instead of using its own materials.")]
     [SerializeField] private bool flatGunColor = true;
     private SuperhotWeaponGrip handGrip;
+    // [Model] Grip sockets from the prefab, re-read every frame so they can be moved during Play.
+    private Transform rightSocket;
+    private Transform leftSocket;
     private float nextShotTime;
     private float activeUntil;
     private float flashUntil;
-    private float recoil;
+    // [Recoil] Spring recoil: kick on each shot, then bounce back to rest.
+    [Header("Recoil")]
+    [Tooltip("How far the pistol jumps back toward the camera (metres).")]
+    [SerializeField, Min(0f)] private float recoilKickBack = 0.06f;
+    [Tooltip("How far the pistol jumps up (metres).")]
+    [SerializeField, Min(0f)] private float recoilKickUp = 0.015f;
+    [Tooltip("How far the muzzle flips up (degrees).")]
+    [SerializeField, Min(0f)] private float recoilKickPitch = 14f;
+    [Tooltip("Random sideways twist per shot (degrees).")]
+    [SerializeField, Min(0f)] private float recoilKickYaw = 1.5f;
+    [Tooltip("Random roll per shot (degrees).")]
+    [SerializeField, Min(0f)] private float recoilKickRoll = 4f;
+    [Tooltip("Higher = snaps back faster.")]
+    [SerializeField, Min(1f)] private float recoilStiffness = 220f;
+    [Tooltip("Lower = more wobble before settling.")]
+    [SerializeField, Min(0f)] private float recoilDamping = 20f;
+    private Vector3 recoilPosition, recoilPositionVelocity;
+    private Vector3 recoilRotation, recoilRotationVelocity; // x pitch, y yaw, z roll (degrees)
     private bool fireRequested;
 
     private void Awake()
@@ -67,14 +87,17 @@ public sealed class SuperhotPistol : MonoBehaviour
         float holster = player.IsMeleeAttacking
             ? Mathf.SmoothStep(0f, 1f, progress / 0.18f) * (1f - Mathf.SmoothStep(0f, 1f, (progress - 0.78f) / 0.22f)) : 0f;
         weapon.gameObject.SetActive(holster < 0.995f);
-        recoil = Mathf.MoveTowards(recoil, 0f, Time.unscaledDeltaTime * 6f);
+        UpdateRecoil(Time.unscaledDeltaTime);
         bool willFire = fireRequested && !player.IsMeleeAttacking &&
             Cursor.lockState == CursorLockMode.Locked && Time.unscaledTime >= nextShotTime;
-        if (willFire) recoil = 1f;
-        weapon.localPosition = restingPosition + new Vector3(0f, recoil * 0.025f - holster * 0.45f, -recoil * 0.055f);
-        weapon.localRotation = Quaternion.Euler(-recoil * 12f + holster * 45f, 0f, 0f);
-        handGrip?.Apply(weapon, rightGripPosition, leftGripPosition, true, Time.unscaledDeltaTime, player.PlayerCamera.transform, holster < 0.01f);
-        if (player.IsMeleeAttacking)
+        if (willFire) KickRecoil();
+        weapon.localPosition = restingPosition + recoilPosition + new Vector3(0f, -holster * 0.45f, 0f);
+        weapon.localRotation = Quaternion.Euler(-recoilRotation.x + holster * 45f, recoilRotation.y, recoilRotation.z);
+        SyncSockets();
+        // [Punch] With the animated punch, let go of the pistol so the animation drives the arms.
+        bool animatedPunch = player.IsMeleeAttacking && player.UsesAnimatedPunch;
+        handGrip?.Apply(weapon, rightGripPosition, leftGripPosition, !animatedPunch, Time.unscaledDeltaTime, player.PlayerCamera.transform, holster < 0.01f);
+        if (player.IsMeleeAttacking && !player.UsesAnimatedPunch)
             handGrip?.ApplyPunch(player.PlayerCamera.transform, progress, holster);
         if (willFire) Fire();
         fireRequested = false;
@@ -104,8 +127,33 @@ public sealed class SuperhotPistol : MonoBehaviour
         nextShotTime = Time.unscaledTime + shotInterval;
         activeUntil = Time.unscaledTime + shotActivityDuration;
         flashUntil = Time.unscaledTime + 0.045f;
-        recoil = 1f;
         SuperhotTimeController.Instance?.ReportPlayerActivity(1f);
+    }
+
+    // [Recoil] Snap the pistol to its kicked pose; the spring brings it back.
+    private void KickRecoil()
+    {
+        recoilPosition += new Vector3(0f, recoilKickUp, -recoilKickBack);
+        recoilRotation += new Vector3(recoilKickPitch,
+            Random.Range(-1f, 1f) * recoilKickYaw,
+            Random.Range(-1f, 1f) * recoilKickRoll);
+    }
+
+    private void UpdateRecoil(float deltaTime)
+    {
+        // Two sub-steps keep the spring stable on slow frames.
+        float step = Mathf.Min(deltaTime, 0.05f) * 0.5f;
+        for (int i = 0; i < 2; i++)
+        {
+            Spring(ref recoilPosition, ref recoilPositionVelocity, step);
+            Spring(ref recoilRotation, ref recoilRotationVelocity, step);
+        }
+    }
+
+    private void Spring(ref Vector3 value, ref Vector3 velocity, float deltaTime)
+    {
+        velocity += (-recoilStiffness * value - recoilDamping * velocity) * deltaTime;
+        value += velocity * deltaTime;
     }
 
     private bool FindHit(Vector3 origin, Vector3 direction, float distance, out RaycastHit closest)
@@ -148,11 +196,10 @@ public sealed class SuperhotPistol : MonoBehaviour
             collider.enabled = false;
             Destroy(collider);
         }
-        Transform rightSocket = FindChild(weapon, "RightGrip");
-        Transform leftSocket = FindChild(weapon, "LeftGrip");
+        rightSocket = FindChild(weapon, "RightGrip");
+        leftSocket = FindChild(weapon, "LeftGrip");
         muzzle = FindChild(weapon, "Muzzle");
-        if (rightSocket != null) rightGripPosition = weapon.InverseTransformPoint(rightSocket.position);
-        if (leftSocket != null) leftGripPosition = weapon.InverseTransformPoint(leftSocket.position);
+        SyncSockets();
         if (rightSocket == null || leftSocket == null)
             Debug.LogWarning("Pistol prefab is missing RightGrip or LeftGrip; using the Inspector grip values.", this);
         if (muzzle == null)
@@ -169,6 +216,14 @@ public sealed class SuperhotPistol : MonoBehaviour
             for (int i = 0; i < materials.Length; i++) materials[i] = gunMaterial;
             renderer.sharedMaterials = materials;
         }
+    }
+
+    // [Model] Read the socket positions in the pistol's own space (unaffected by recoil).
+    private void SyncSockets()
+    {
+        if (weapon == null) return;
+        if (rightSocket != null) rightGripPosition = weapon.InverseTransformPoint(rightSocket.position);
+        if (leftSocket != null) leftGripPosition = weapon.InverseTransformPoint(leftSocket.position);
     }
 
     private static Transform FindChild(Transform root, string name)

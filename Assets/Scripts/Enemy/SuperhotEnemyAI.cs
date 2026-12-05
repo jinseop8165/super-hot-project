@@ -4,6 +4,8 @@ using UnityEngine.AI;
 [RequireComponent(typeof(NavMeshAgent), typeof(SuperhotHealth))]
 public sealed class SuperhotEnemyAI : MonoBehaviour
 {
+    // [Bullet] Enemy bullet speed (metres per second, world time). Originally 11.
+    private const float BulletSpeed = 16f;
     private SuperhotPlayerIntro player;
     private SuperhotHealth health;
     private NavMeshAgent agent;
@@ -253,11 +255,18 @@ public sealed class SuperhotEnemyAI : MonoBehaviour
         material.color = Color.red;
         if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.red);
         bullet.GetComponent<Renderer>().sharedMaterial = material;
-        bullet.AddComponent<SuperhotProjectile>().Initialize(transform, direction, 11f, material);
+        bullet.AddComponent<SuperhotProjectile>().Initialize(transform, direction, BulletSpeed, material);
     }
 
     private void Die()
     {
+        // [Throw] Drop the gun so the player can pick it up.
+        if (weapon != null)
+        {
+            Transform dropped = weapon;
+            weapon = null;
+            SuperhotWeaponPickup.Drop(dropped, agent != null ? agent.velocity : Vector3.zero);
+        }
         if (agent.isOnNavMesh) agent.isStopped = true;
         foreach (Collider collider in GetComponentsInChildren<Collider>()) collider.enabled = false;
         if (animator != null) animator.enabled = false;

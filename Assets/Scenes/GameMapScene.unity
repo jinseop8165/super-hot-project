@@ -118269,7 +118269,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0ba0883198ab46eb8667100d189d047b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SuperhotPistol
-  bulletSpeed: 14
+  bulletSpeed: 22
   shotInterval: 0.25
   shotActivityDuration: 0.12
   restingPosition: {x: 0.16, y: -0.07, z: 0.38}
@@ -118284,6 +118284,10 @@ MonoBehaviour:
   recoilKickRoll: 4
   recoilStiffness: 220
   recoilDamping: 20
+  magazineSize: 6
+  throwSpeed: 16
+  throwDuration: 0.45
+  pickupRange: 2
 --- !u!114 &786210011
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -141643,11 +141647,11 @@ MonoBehaviour:
   stoppingTime: 0.28
   sprintTransitionTime: 0.55
   jumpHeight: 1.2
-  sprintReferenceSpeed: 2.84
-  walkReferenceSpeed: 1.31
+  sprintReferenceSpeed: 6.8
+  walkReferenceSpeed: 2.1
   jumpClipDuration: 1.2
   animationBlendDuration: 0.15
-  walkPlaybackRate: 1
+  walkPlaybackRate: 1.6
   punchMoveSpeedMultiplier: 1.4
   meleeDuration: 0.8
   meleeHitPoint: 0.48

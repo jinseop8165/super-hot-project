@@ -25,7 +25,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     [Header("Animation")]
     [SerializeField, Min(0.01f)] private float animationBlendDuration = 0.15f;
     [Tooltip("Changes the footstep cadence and the distance travelled together.")]
-    [SerializeField, Range(0.5f, 1.5f)] private float walkPlaybackRate = 1f;
+    [SerializeField, Range(0.5f, 2.5f)] private float walkPlaybackRate = 1f;
     // [Punch] Speed boost while punching. Legs speed up with it, so the feet do not slide.
     [Tooltip("Movement speed multiplier while punching (1 = unchanged).")]
     [SerializeField, Range(1f, 2f)] private float punchMoveSpeedMultiplier = 1.4f;
@@ -75,6 +75,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private static readonly int StrafeLeftState = Animator.StringToHash("Base Layer.StrafeLeft");
     private static readonly int StrafeRightState = Animator.StringToHash("Base Layer.StrafeRight");
     private bool hasStrafe;
+    private float lastStrideSpeed;
     // [Punch] Optional animated punch on an "UpperBody" layer with PunchLeft / PunchRight states.
     // If the controller lacks them, the original code-driven punch is used.
     private static readonly int PunchLeftState = Animator.StringToHash("UpperBody.PunchLeft");
@@ -255,10 +256,13 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
 
         Vector2 look = mouse == null ? Vector2.zero : mouse.delta.ReadValue() * mouseSensitivity;
         bool leftClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
-        bool armed = pistol != null && pistol.isActiveAndEnabled;
+        // [Throw] Armed = holding the pistol (including mid-throw). Punches only come out bare-handed.
+        bool armed = pistol != null && pistol.isActiveAndEnabled && pistol.HasWeapon;
         if (leftClick && armed && !attacking) pistol.RequestFire();
         bool meleeRequested = keyboard != null && keyboard.fKey.wasPressedThisFrame;
-        if ((meleeRequested || (leftClick && !armed)) && !attacking && animator != null)
+        // [Throw] Bare-handed click on a dropped gun picks it up instead of punching.
+        bool pickedUp = leftClick && !armed && !attacking && pistol != null && pistol.isActiveAndEnabled && pistol.TryPickup();
+        if ((meleeRequested || (leftClick && !pickedUp)) && !armed && !attacking && animator != null)
         {
             attacking = true;
             meleeHitChecked = false;
@@ -336,6 +340,16 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         // Use the full horizontal stride for them; keep the original rule otherwise.
         bool strafing = locomotionState == StrafeLeftState || locomotionState == StrafeRightState;
         float stride = strafing ? rootDelta.magnitude : Mathf.Abs(Vector3.Dot(rootDelta, transform.forward));
+        // [Strafe] Cross-fading between perpendicular clips (walk <-> strafe) blends two strides
+        // and briefly shortens the step, which felt like a hitch on diagonals. Hold the speed
+        // through fades between moving states.
+        float frameTime = Mathf.Max(Time.unscaledDeltaTime, 0.0001f);
+        float strideSpeed = stride / frameTime;
+        bool movingState = strafing || locomotionState == WalkState || locomotionState == BackwardWalkState;
+        if (!airborne && movingState && hasMovementInput && animator.IsInTransition(0))
+            strideSpeed = Mathf.Max(strideSpeed, lastStrideSpeed);
+        lastStrideSpeed = strideSpeed;
+        stride = strideSpeed * frameTime;
         Vector3 displacement = airborne ? airVelocity * physicsDt : strideDirection * stride;
         if (Cursor.lockState != CursorLockMode.Locked) displacement = Vector3.zero;
         Vector3 before = transform.position;
@@ -436,7 +450,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         // [Punch] Bring the animated punching arms into the first-person view.
         if (punchLayer >= 0 && punchLayerWeight > 0f)
             meleeGrip?.ApplyAnimatedArmsToView(playerCamera.transform, transform, punchLayerWeight);
-        if (attacking && animator != null && (pistol == null || !pistol.isActiveAndEnabled) && punchLayer < 0)
+        if (attacking && animator != null && (pistol == null || !pistol.isActiveAndEnabled || !pistol.HasWeapon) && punchLayer < 0)
             meleeGrip?.ApplyPunch(playerCamera.transform, MeleeProgress);
     }
 

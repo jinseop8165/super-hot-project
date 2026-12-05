@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>Prototype semi-automatic pistol with a camera-mounted model and physical travel time.</summary>
 [DefaultExecutionOrder(-50)]
@@ -51,10 +52,31 @@ public sealed class SuperhotPistol : MonoBehaviour
     private Vector3 recoilPosition, recoilPositionVelocity;
     private Vector3 recoilRotation, recoilRotationVelocity; // x pitch, y yaw, z roll (degrees)
     private bool fireRequested;
+    // [Throw] Magazine, throwing the empty pistol, and picking up dropped guns.
+    [Header("Ammo / Throw")]
+    [Tooltip("Rounds in a full magazine.")]
+    [SerializeField, Min(1)] private int magazineSize = 6;
+    [Tooltip("Speed of the thrown pistol (metres per second, world time).")]
+    [SerializeField, Min(1f)] private float throwSpeed = 16f;
+    [Tooltip("Length of the throwing motion in seconds.")]
+    [SerializeField, Min(0.1f)] private float throwDuration = 0.45f;
+    [Tooltip("How far from the camera a dropped gun can be picked up (look at it, then E or click).")]
+    [SerializeField, Min(0.5f)] private float pickupRange = 3f;
+    private const float PickupAimRadius = 0.35f;
+    private const float ThrowWindupEnd = 0.6f;   // fraction of the throw spent winding up
+    private const float ThrowRelease = 0.85f;    // fraction at which the pistol leaves the hand
+    private int ammo;
+    private bool hasWeapon = true;
+    private float throwElapsed = -1f;
+    private GUIStyle hudStyle;
+    public bool HasWeapon => hasWeapon;
+    public bool IsThrowing => throwElapsed >= 0f;
+    public int Ammo => ammo;
 
     private void Awake()
     {
         player = GetComponent<SuperhotPlayerIntro>();
+        ammo = magazineSize;
         // Unity can retain the old serialized pose across script reloads.
         if ((restingPosition - new Vector3(0.14f, -0.24f, 0.25f)).sqrMagnitude < 0.00001f ||
             (restingPosition - new Vector3(0.22f, -0.19f, 0.36f)).sqrMagnitude < 0.00001f)
@@ -63,14 +85,49 @@ public sealed class SuperhotPistol : MonoBehaviour
 
     public void RequestFire()
     {
-        if (isActiveAndEnabled && player.IsCameraReady && Time.unscaledTime >= nextShotTime)
-            fireRequested = true;
+        if (!isActiveAndEnabled || !player.IsCameraReady || !hasWeapon || IsThrowing) return;
+        // [Throw] An empty pistol is thrown instead of fired.
+        if (ammo > 0)
+        {
+            if (Time.unscaledTime >= nextShotTime) fireRequested = true;
+        }
+        else
+        {
+            throwElapsed = 0f;
+            activeUntil = Time.unscaledTime + throwDuration;
+        }
     }
 
     private void Update()
     {
         if (Time.unscaledTime < activeUntil)
             SuperhotTimeController.Instance?.ReportPlayerActivity(1f);
+        // [Throw] Pick up the gun you are looking at with E while unarmed.
+        if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) TryPickup();
+    }
+
+    /// <summary>Pick up the dropped gun under the crosshair. Returns true if one was picked up.</summary>
+    public bool TryPickup()
+    {
+        if (hasWeapon || !player.IsCameraReady || Cursor.lockState != CursorLockMode.Locked) return false;
+        SuperhotWeaponPickup pickup = LookedAtPickup();
+        if (pickup == null) return false;
+        pickup.Collect();
+        Equip();
+        return true;
+    }
+
+    private SuperhotWeaponPickup LookedAtPickup() =>
+        SuperhotWeaponPickup.FindLookedAt(player.PlayerCamera.transform, pickupRange, PickupAimRadius);
+
+    private void Equip()
+    {
+        hasWeapon = true;
+        ammo = magazineSize;
+        throwElapsed = -1f;
+        recoilPosition = recoilPositionVelocity = Vector3.zero;
+        recoilRotation = recoilRotationVelocity = Vector3.zero;
+        nextShotTime = Time.unscaledTime + 0.2f;
     }
 
     private void LateUpdate()
@@ -86,17 +143,28 @@ public sealed class SuperhotPistol : MonoBehaviour
         float progress = player.MeleeProgress;
         float holster = player.IsMeleeAttacking
             ? Mathf.SmoothStep(0f, 1f, progress / 0.18f) * (1f - Mathf.SmoothStep(0f, 1f, (progress - 0.78f) / 0.22f)) : 0f;
-        weapon.gameObject.SetActive(holster < 0.995f);
         UpdateRecoil(Time.unscaledDeltaTime);
-        bool willFire = fireRequested && !player.IsMeleeAttacking &&
+        bool willFire = hasWeapon && ammo > 0 && !IsThrowing && fireRequested && !player.IsMeleeAttacking &&
             Cursor.lockState == CursorLockMode.Locked && Time.unscaledTime >= nextShotTime;
         if (willFire) KickRecoil();
-        weapon.localPosition = restingPosition + recoilPosition + new Vector3(0f, -holster * 0.45f, 0f);
-        weapon.localRotation = Quaternion.Euler(-recoilRotation.x + holster * 45f, recoilRotation.y, recoilRotation.z);
+        Vector3 pose = restingPosition + recoilPosition + new Vector3(0f, -holster * 0.45f, 0f);
+        Quaternion poseRotation = Quaternion.Euler(-recoilRotation.x + holster * 45f, recoilRotation.y, recoilRotation.z);
+        // [Throw] Wind up, swing forward, and let go part-way through the swing.
+        if (IsThrowing)
+        {
+            throwElapsed += Time.unscaledDeltaTime;
+            ApplyThrowPose(Mathf.Clamp01(throwElapsed / throwDuration), ref pose, ref poseRotation);
+        }
+        weapon.localPosition = pose;
+        weapon.localRotation = poseRotation;
+        if (IsThrowing && throwElapsed / throwDuration >= ThrowRelease) ReleaseThrow();
+        weapon.gameObject.SetActive(hasWeapon && holster < 0.995f);
         SyncSockets();
         // [Punch] With the animated punch, let go of the pistol so the animation drives the arms.
         bool animatedPunch = player.IsMeleeAttacking && player.UsesAnimatedPunch;
-        handGrip?.Apply(weapon, rightGripPosition, leftGripPosition, !animatedPunch, Time.unscaledDeltaTime, player.PlayerCamera.transform, holster < 0.01f);
+        bool holding = hasWeapon && !animatedPunch;
+        handGrip?.Apply(weapon, rightGripPosition, leftGripPosition, holding, Time.unscaledDeltaTime,
+            player.PlayerCamera.transform, holster < 0.01f && !IsThrowing);
         if (player.IsMeleeAttacking && !player.UsesAnimatedPunch)
             handGrip?.ApplyPunch(player.PlayerCamera.transform, progress, holster);
         if (willFire) Fire();
@@ -126,7 +194,51 @@ public sealed class SuperhotPistol : MonoBehaviour
             bullet.GetComponent<Renderer>().sharedMaterial);
         nextShotTime = Time.unscaledTime + shotInterval;
         activeUntil = Time.unscaledTime + shotActivityDuration;
+        ammo = Mathf.Max(0, ammo - 1);
         flashUntil = Time.unscaledTime + 0.045f;
+        SuperhotTimeController.Instance?.ReportPlayerActivity(1f);
+    }
+
+    // [Throw] Throwing motion, relative to the resting pose.
+    private static readonly Vector3 ThrowWindupOffset = new Vector3(0.08f, 0.1f, -0.2f);
+    private static readonly Vector3 ThrowWindupAngles = new Vector3(-55f, 15f, -40f);
+    private static readonly Vector3 ThrowStrikeOffset = new Vector3(-0.05f, 0.05f, 0.25f);
+    private static readonly Vector3 ThrowStrikeAngles = new Vector3(10f, -10f, 0f);
+
+    private void ApplyThrowPose(float t, ref Vector3 pose, ref Quaternion rotation)
+    {
+        Vector3 windup = restingPosition + ThrowWindupOffset;
+        Quaternion windupRotation = Quaternion.Euler(ThrowWindupAngles);
+        if (t < ThrowWindupEnd)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / ThrowWindupEnd);
+            pose = Vector3.Lerp(pose, windup, k);
+            rotation = Quaternion.Slerp(rotation, windupRotation, k);
+        }
+        else
+        {
+            float k = Mathf.Clamp01((t - ThrowWindupEnd) / (ThrowRelease - ThrowWindupEnd));
+            k *= k; // accelerate into the release
+            pose = Vector3.Lerp(windup, restingPosition + ThrowStrikeOffset, k);
+            rotation = Quaternion.Slerp(windupRotation, Quaternion.Euler(ThrowStrikeAngles), k);
+        }
+    }
+
+    private void ReleaseThrow()
+    {
+        throwElapsed = -1f;
+        hasWeapon = false;
+        Camera camera = player.PlayerCamera;
+        Ray aim = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        Vector3 target = aim.origin + aim.direction * 40f;
+        if (FindHit(aim.origin, aim.direction, 40f, out RaycastHit aimHit)) target = aimHit.point;
+        Vector3 direction = (target - weapon.position).normalized + camera.transform.up * 0.05f;
+        GameObject thrown = Instantiate(weapon.gameObject, weapon.position, weapon.rotation);
+        thrown.name = "Thrown Pistol";
+        thrown.SetActive(true);
+        thrown.AddComponent<SuperhotThrownWeapon>().Initialize(transform, GetComponent<SuperhotHealth>(),
+            GetComponent<CharacterController>(), direction.normalized * throwSpeed,
+            camera.transform.right * -20f);
         SuperhotTimeController.Instance?.ReportPlayerActivity(1f);
     }
 
@@ -284,6 +396,25 @@ public sealed class SuperhotPistol : MonoBehaviour
         Color previous = GUI.color;
         GUI.color = Color.red;
         GUI.DrawTexture(new Rect(Screen.width * 0.5f - 2f, Screen.height * 0.5f - 2f, 4f, 4f), Texture2D.whiteTexture);
+        // [Throw] Ammo counter and pick-up prompt.
+        if (hudStyle == null)
+            hudStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerRight };
+        GUI.color = Color.white;
+        string ammoText = hasWeapon ? $"AMMO  {new string('|', ammo)}{new string('.', Mathf.Max(0, magazineSize - ammo))}  {ammo}/{magazineSize}"
+            : "UNARMED";
+        GUI.Label(new Rect(Screen.width - 420f, Screen.height - 60f, 400f, 40f), ammoText, hudStyle);
+        if (hasWeapon && ammo == 0 && !IsThrowing)
+        {
+            hudStyle.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(new Rect(Screen.width * 0.5f - 200f, Screen.height * 0.5f + 30f, 400f, 30f), "CLICK TO THROW", hudStyle);
+            hudStyle.alignment = TextAnchor.LowerRight;
+        }
+        else if (!hasWeapon && LookedAtPickup() != null)
+        {
+            hudStyle.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(new Rect(Screen.width * 0.5f - 200f, Screen.height * 0.5f + 30f, 400f, 30f), "[E / CLICK] PICK UP", hudStyle);
+            hudStyle.alignment = TextAnchor.LowerRight;
+        }
         GUI.color = previous;
     }
 

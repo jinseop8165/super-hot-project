@@ -145,7 +145,7 @@ public sealed class SuperhotTimeController : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!showDebugOverlay || !Application.isPlaying || !initialized)
+        if (!showDebugOverlay || !Application.isPlaying || !initialized || SuperhotIntroSequence.GameplayCovered)
             return;
 
         GUI.Box(new Rect(12, 12, 272, 79), "SUPERHOT - Time System");

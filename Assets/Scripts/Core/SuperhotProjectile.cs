@@ -1,8 +1,14 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 /// <summary>A visible, swept projectile driven exclusively by scaled world time.</summary>
 public sealed class SuperhotProjectile : MonoBehaviour
 {
+    public static readonly HashSet<SuperhotProjectile> Active = new HashSet<SuperhotProjectile>();
+    public Vector3 Velocity => velocity;
+    public Transform Owner => owner;
+    private void OnEnable() => Active.Add(this);
+    private void OnDisable() => Active.Remove(this);
     private Transform owner;
     private Vector3 velocity;
     private float remainingLifetime = 6f;
@@ -81,9 +87,10 @@ public sealed class SuperhotProjectile : MonoBehaviour
     private void Impact(Vector3 point, Vector3 normal, Collider collider)
     {
         hit = true;
+        Active.Remove(this);
         SuperhotHealth target = collider.GetComponentInParent<SuperhotHealth>();
         if (target != null)
-            target.ApplyDamage(1, owner != null ? owner.GetComponentInParent<SuperhotHealth>() : null);
+            target.ApplyDamage(1, owner != null ? owner.GetComponentInParent<SuperhotHealth>() : null, point, velocity.normalized);
         Rigidbody body = collider.attachedRigidbody;
         transform.position = point + normal * radius;
         if (body != null && !body.isKinematic)

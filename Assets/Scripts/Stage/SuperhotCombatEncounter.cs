@@ -121,17 +121,33 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
         agent.Warp(position);
         SuperhotHealth health = root.AddComponent<SuperhotHealth>();
         health.Initialize(false, 2);
+        root.AddComponent<SuperhotEnemyShatter>().Initialize(health);
         health.Died += EnemyDied;
-        // A simple black handgun makes armed opponents distinguishable at a glance.
-        GameObject gun = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        gun.name = "Enemy Pistol";
-        gun.transform.SetParent(root.transform, false);
-        gun.transform.localPosition = new Vector3(0.2f, 1.3f, 0.3f);
-        gun.transform.localScale = new Vector3(0.08f, 0.1f, 0.28f);
-        gun.GetComponent<Collider>().enabled = false;
-        gun.GetComponent<Renderer>().sharedMaterial = black;
-        root.AddComponent<SuperhotEnemyAI>().Initialize(player);
+        Transform gun = new GameObject("Enemy Pistol").transform;
+        gun.SetParent(root.transform, false);
+        GunPart(gun, "Slide", new Vector3(0f, 0.03f, 0.1f), new Vector3(0.075f, 0.085f, 0.28f));
+        Transform grip = GunPart(gun, "Grip", new Vector3(0f, -0.065f, 0.01f), new Vector3(0.065f, 0.16f, 0.08f));
+        grip.localRotation = Quaternion.Euler(-15f, 0f, 0f);
+        GunPart(gun, "Trigger Guard", new Vector3(0f, -0.06f, 0.09f), new Vector3(0.05f, 0.018f, 0.09f));
+        Transform muzzle = new GameObject("Muzzle").transform;
+        muzzle.SetParent(gun, false);
+        muzzle.localPosition = new Vector3(0f, 0.03f, 0.25f);
+        root.AddComponent<SuperhotEnemyAI>().Initialize(player, gun);
         remaining++;
+    }
+
+    private Transform GunPart(Transform parent, string partName, Vector3 position, Vector3 scale)
+    {
+        GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        part.name = partName;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = position;
+        part.transform.localScale = scale;
+        Collider collider = part.GetComponent<Collider>();
+        collider.enabled = false;
+        Destroy(collider);
+        part.GetComponent<Renderer>().sharedMaterial = black;
+        return part.transform;
     }
 
     private void EnemyDied()

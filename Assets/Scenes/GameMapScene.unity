@@ -95248,8 +95248,63 @@ Transform:
   m_Children:
   - {fileID: 6544561}
   - {fileID: 822883747}
+  - {fileID: 2140000201}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2140000200
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2140000201}
+  - component: {fileID: 2140000202}
+  m_Layer: 0
+  m_Name: SubMessageSystem
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2140000201
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2140000200}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 623809196}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2140000202
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2140000200}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6649159b84344ad0809b64fcff52c6c4, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SubMessageOverlay
+  sourceFont: {fileID: 12800000, guid: 80bc69106dc7d6649929d754e015044b, type: 3}
+  playOnSceneStart: 1
+  triggerOnce: 1
+  message:
+    text: "WASD로 움직이고 마우스로 조준하십시오"
+    delay: 3.5
+    displayDuration: 8
+    persistent: 0
+    priority: 0
+    queue: 1
 --- !u!1 &624420542
 GameObject:
   m_ObjectHideFlags: 0
@@ -180884,6 +180939,7 @@ GameObject:
   - component: {fileID: 1205410064}
   - component: {fileID: 1205410063}
   - component: {fileID: 1205410062}
+  - component: {fileID: 2140000203}
   m_Layer: 0
   m_Name: 03_RevealCorridor
   m_TagString: Untagged
@@ -180891,6 +180947,28 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &2140000203
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1205410060}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 254301756179400fb93cf90623967afa, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::SubMessageTrigger
+  overlay: {fileID: 2140000202}
+  playback: 0
+  triggerOnce: 1
+  message:
+    text: "시간은 당신이 움직일 때만 흐릅니다"
+    delay: 1.25
+    displayDuration: 8
+    persistent: 0
+    priority: 0
+    queue: 1
 --- !u!4 &1205410061
 Transform:
   m_ObjectHideFlags: 0

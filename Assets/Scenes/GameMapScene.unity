@@ -95223,17 +95223,17 @@ MonoBehaviour:
   easing: 0
   clear:
     lines:
-    - STAGE
-    - CLEAR
+    - SUPER
+    - HOT
     priority: 100
     wordByWord: 0
     jitterPixels: 0
-    repetitions: 2
+    repetitions: 1
     unscaled: 1
-    fadeIn: 0.075
-    hold: 0.21
-    fadeOut: 0.09
-    gap: 0.04
+    fadeIn: 0.12
+    hold: 0.65
+    fadeOut: 0.2
+    gap: 0.1
     delay: 0
     sound: {fileID: 0}
   onClearFinished:
@@ -120632,9 +120632,25 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SuperhotCombatEncounter
   enemyModel: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
   enemyAnimator: {fileID: 9100000, guid: f90540d8b6b3443f9005a936f45dec46, type: 2}
-  enemyCount: 3
+  enemyCount: 4
+  enemySpawns:
+  - area: First Room
+    position: {x: 4.5, y: 0.1, z: -3}
+    facing: -105
+  - area: Turbine Approach
+    position: {x: 0, y: 0.1, z: 18.5}
+    facing: 180
+  - area: Upper Office Entrance
+    position: {x: 13.2, y: 6.45, z: 33.5}
+    facing: -90
+  - area: Upper Office Interior
+    position: {x: 18.8, y: 6.45, z: 38.8}
+    facing: -130
+  narrative: {fileID: 623809195}
+  subMessages: {fileID: 2140000202}
+  clearFont: {fileID: 11400000, guid: a671b10ca99de2142b287bc654ef846a, type: 2}
   nextStageScene: Assets/Scenes/Stage_Gyeongbin_Detailed.unity
-  stageTransitionDelay: 3
+  blackoutDuration: 1
 --- !u!1 &786512297
 GameObject:
   m_ObjectHideFlags: 0
@@ -176196,7 +176212,6 @@ GameObject:
   - component: {fileID: 1173049633}
   - component: {fileID: 1173049636}
   - component: {fileID: 1173049635}
-  - component: {fileID: 1173049634}
   m_Layer: 0
   m_Name: 05_UpperStair
   m_TagString: Untagged
@@ -176219,38 +176234,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 822883747}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1173049634
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1173049632}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9a17900f661489e4c8875a6b7890a4ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NarrativeTrigger
-  controller: {fileID: 623809195}
-  playback: 0
-  message:
-    lines:
-    - 'ABOVE
-
-      THE NOISE'
-    priority: 0
-    wordByWord: 0
-    jitterPixels: 0
-    repetitions: 1
-    unscaled: 1
-    fadeIn: 0.12
-    hold: 1.05
-    fadeOut: 0.23
-    gap: 0.08
-    delay: 0
-    sound: {fileID: 0}
-  once: 1
-  cooldown: 3
 --- !u!54 &1173049635
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -181002,8 +180985,6 @@ GameObject:
   - component: {fileID: 1205410061}
   - component: {fileID: 1205410064}
   - component: {fileID: 1205410063}
-  - component: {fileID: 1205410062}
-  - component: {fileID: 2140000203}
   m_Layer: 0
   m_Name: 03_RevealCorridor
   m_TagString: Untagged
@@ -181011,28 +180992,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &2140000203
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1205410060}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 254301756179400fb93cf90623967afa, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SubMessageTrigger
-  overlay: {fileID: 2140000202}
-  playback: 0
-  triggerOnce: 1
-  message:
-    text: "시간은 당신이 움직일 때만 흐릅니다"
-    delay: 1.25
-    displayDuration: 8
-    persistent: 0
-    priority: 0
-    queue: 1
 --- !u!4 &1205410061
 Transform:
   m_ObjectHideFlags: 0
@@ -181048,38 +181007,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 822883747}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1205410062
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1205410060}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9a17900f661489e4c8875a6b7890a4ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NarrativeTrigger
-  controller: {fileID: 623809195}
-  playback: 0
-  message:
-    lines:
-    - 'ENTER THE
-
-      MACHINE'
-    priority: 0
-    wordByWord: 0
-    jitterPixels: 0
-    repetitions: 1
-    unscaled: 1
-    fadeIn: 0.12
-    hold: 1.05
-    fadeOut: 0.23
-    gap: 0.08
-    delay: 0
-    sound: {fileID: 0}
-  once: 1
-  cooldown: 3
 --- !u!54 &1205410063
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -223927,7 +223854,6 @@ GameObject:
   - component: {fileID: 1497483465}
   - component: {fileID: 1497483468}
   - component: {fileID: 1497483467}
-  - component: {fileID: 1497483466}
   m_Layer: 0
   m_Name: 04_TurbineHall
   m_TagString: Untagged
@@ -223950,38 +223876,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 822883747}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1497483466
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1497483464}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9a17900f661489e4c8875a6b7890a4ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NarrativeTrigger
-  controller: {fileID: 623809195}
-  playback: 0
-  message:
-    lines:
-    - 'READ THE
-
-      RHYTHM'
-    priority: 0
-    wordByWord: 0
-    jitterPixels: 0
-    repetitions: 1
-    unscaled: 1
-    fadeIn: 0.12
-    hold: 1.05
-    fadeOut: 0.23
-    gap: 0.08
-    delay: 0
-    sound: {fileID: 0}
-  once: 1
-  cooldown: 3
 --- !u!54 &1497483467
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -302031,7 +301925,6 @@ GameObject:
   - component: {fileID: 2032729559}
   - component: {fileID: 2032729562}
   - component: {fileID: 2032729561}
-  - component: {fileID: 2032729560}
   m_Layer: 0
   m_Name: 06_Office
   m_TagString: Untagged
@@ -302054,38 +301947,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 822883747}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2032729560
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2032729558}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9a17900f661489e4c8875a6b7890a4ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NarrativeTrigger
-  controller: {fileID: 623809195}
-  playback: 0
-  message:
-    lines:
-    - 'THE NEXT
-
-      MOVE'
-    priority: 0
-    wordByWord: 0
-    jitterPixels: 0
-    repetitions: 1
-    unscaled: 1
-    fadeIn: 0.12
-    hold: 1.05
-    fadeOut: 0.23
-    gap: 0.08
-    delay: 0
-    sound: {fileID: 0}
-  once: 1
-  cooldown: 3
 --- !u!54 &2032729561
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -303210,7 +303071,6 @@ GameObject:
   - component: {fileID: 2040633965}
   - component: {fileID: 2040633968}
   - component: {fileID: 2040633967}
-  - component: {fileID: 2040633966}
   m_Layer: 0
   m_Name: 02_FirstContact
   m_TagString: Untagged
@@ -303233,38 +303093,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 822883747}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2040633966
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2040633964}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9a17900f661489e4c8875a6b7890a4ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::NarrativeTrigger
-  controller: {fileID: 623809195}
-  playback: 0
-  message:
-    lines:
-    - 'STAY
-
-      SHARP'
-    priority: 0
-    wordByWord: 0
-    jitterPixels: 0
-    repetitions: 1
-    unscaled: 1
-    fadeIn: 0.12
-    hold: 1.05
-    fadeOut: 0.23
-    gap: 0.08
-    delay: 0
-    sound: {fileID: 0}
-  once: 1
-  cooldown: 3
 --- !u!54 &2040633967
 Rigidbody:
   m_ObjectHideFlags: 0

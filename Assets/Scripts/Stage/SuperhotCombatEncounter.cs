@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.InputSystem;
@@ -10,13 +12,26 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
     [SerializeField] private GameObject enemyModel;
     [SerializeField] private RuntimeAnimatorController enemyAnimator;
     [SerializeField, Range(1, 8)] private int enemyCount = 3;
+    [System.Serializable]
+    private struct EnemySpawn
+    {
+        public string area;
+        public Vector3 position;
+        public float facing;
+    }
+
+    [SerializeField] private EnemySpawn[] enemySpawns;
+    [Header("Messages")]
+    [SerializeField] private NarrativeTypography narrative;
+    [SerializeField] private SubMessageOverlay subMessages;
+    [SerializeField] private TMP_FontAsset clearFont;
     [Header("Stage Progression")]
     [Tooltip("Build Settings scene path to load after a victory. Empty means the final stage.")]
     [SerializeField] private string nextStageScene;
-    [SerializeField, Min(0.5f)] private float stageTransitionDelay = 3f;
-    private bool nextStagePending;
+    [SerializeField, Min(0.1f)] private float blackoutDuration = 1f;
     private bool loadingScene;
-    private float nextStageAt;
+    private bool creditsShowing;
+    private SuperhotPistol pistol;
     private SuperhotPlayerIntro player;
     private SuperhotHealth playerHealth;
     private NavMeshData navData;
@@ -26,7 +41,9 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
     private int remaining;
     private bool ended;
     private bool failed;
-    private string result;
+    private bool victory;
+    private bool pickupHintShown;
+    private bool throwHintShown;
     private float damageFlashUntil;
     private GUIStyle hud;
 
@@ -45,6 +62,37 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
         }
         red = MaterialFor(new Color(0.85f, 0.025f, 0.035f));
         black = MaterialFor(new Color(0.04f, 0.045f, 0.05f));
+        if (enemySpawns != null && enemySpawns.Length > 0)
+        {
+            if (!SpawnPlacedEnemies()) failed = true;
+        }
+        else SpawnAutomaticEnemies();
+
+        if (!failed && subMessages != null && TryGetComponent(out pistol))
+            pistol.MagazineEmptied += ShowThrowHint;
+    }
+
+    private bool SpawnPlacedEnemies()
+    {
+        var spots = new List<Vector3>(enemySpawns.Length);
+        foreach (EnemySpawn spawn in enemySpawns)
+        {
+            if (!NavMesh.SamplePosition(spawn.position, out NavMeshHit hit, 2f, NavMesh.AllAreas) ||
+                Mathf.Abs(hit.position.y - spawn.position.y) > 1f ||
+                spots.Exists(spot => Vector3.Distance(spot, hit.position) < 0.8f))
+            {
+                Debug.LogError($"No distinct walkable spawn found for {spawn.area} at {spawn.position}.", this);
+                return false;
+            }
+            spots.Add(hit.position);
+        }
+        for (int i = 0; i < enemySpawns.Length; i++)
+            SpawnEnemy(spots[i], enemySpawns[i].facing, true);
+        return true;
+    }
+
+    private void SpawnAutomaticEnemies()
+    {
         var spots = new List<Vector3>();
         for (int i = 0; i < 120 && spots.Count < enemyCount; i++)
         {
@@ -60,7 +108,7 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
                 path.status != NavMeshPathStatus.PathComplete) continue;
             spots.Add(hit.position);
         }
-        foreach (Vector3 spot in spots) SpawnEnemy(spot);
+        foreach (Vector3 spot in spots) SpawnEnemy(spot, 0, false);
         if (remaining == 0)
         {
             failed = true;
@@ -99,12 +147,12 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
         return navInstance.valid;
     }
 
-    private void SpawnEnemy(Vector3 position)
+    private void SpawnEnemy(Vector3 position, float facing, bool waitForPlayer)
     {
         var root = new GameObject("Enemy_Normal_" + (remaining + 1));
         // Keep runtime enemies with the gameplay scene during additive intro loading.
         SceneManager.MoveGameObjectToScene(root, gameObject.scene);
-        root.transform.position = position;
+        root.transform.SetPositionAndRotation(position, Quaternion.Euler(0, facing, 0));
         GameObject model = Instantiate(enemyModel, root.transform);
         model.transform.localPosition = Vector3.zero;
         model.transform.localRotation = Quaternion.identity;
@@ -129,7 +177,6 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
         SuperhotHealth health = root.AddComponent<SuperhotHealth>();
         health.Initialize(false, 2);
         root.AddComponent<SuperhotEnemyShatter>().Initialize(health);
-        health.Died += EnemyDied;
         Transform gun = new GameObject("Enemy Pistol").transform;
         gun.SetParent(root.transform, false);
         GunPart(gun, "Slide", new Vector3(0f, 0.03f, 0.1f), new Vector3(0.075f, 0.085f, 0.28f));
@@ -139,7 +186,8 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
         Transform muzzle = new GameObject("Muzzle").transform;
         muzzle.SetParent(gun, false);
         muzzle.localPosition = new Vector3(0f, 0.03f, 0.25f);
-        root.AddComponent<SuperhotEnemyAI>().Initialize(player, gun);
+        root.AddComponent<SuperhotEnemyAI>().Initialize(player, gun, waitForPlayer);
+        health.Died += EnemyDied;
         remaining++;
     }
 
@@ -160,33 +208,80 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
     private void EnemyDied()
     {
         remaining--;
-        if (remaining == 0 && !playerHealth.IsDead) Finish(true);
+        if (ended || playerHealth.IsDead) return;
+        if (remaining == 0)
+        {
+            Finish(true);
+            return;
+        }
+        ShowHint(ref pickupHintShown, "떨어진 권총을 조준하고 E를 눌러 탄약을 보충할 수 있습니다.", 1);
+    }
+
+    private void ShowThrowHint()
+    {
+        ShowHint(ref throwHintShown, "탄약이 떨어졌습니다. 좌클릭으로 총을 던질 수 있습니다.", 2);
+    }
+
+    private void ShowHint(ref bool shown, string text, int priority)
+    {
+        if (shown || ended || subMessages == null) return;
+        shown = subMessages.Play(new SubMessageOverlay.Message
+        {
+            text = text,
+            displayDuration = 5,
+            priority = priority
+        });
     }
 
     private void Finish(bool won)
     {
         if (ended) return;
         ended = true;
-        result = won ? "STAGE CLEAR" : "YOU DIED";
+        victory = won;
         player.EndCombat();
         SuperhotTimeController.Instance?.SetGameplayPaused(true);
-        if (won && !string.IsNullOrWhiteSpace(nextStageScene))
+        subMessages?.ClearMessages();
+        if (!won) return;
+        StartCoroutine(PlayVictory());
+    }
+
+    private IEnumerator PlayVictory()
+    {
+        if (narrative != null)
         {
-            nextStagePending = Application.CanStreamedLevelBeLoaded(nextStageScene);
-            if (nextStagePending) nextStageAt = Time.unscaledTime + stageTransitionDelay;
-            else Debug.LogError("Next stage is missing from Build Settings: " + nextStageScene, this);
+            narrative.StopMessages();
+            bool clearFinished = false;
+            if (narrative.TryPlayClearSequence(() => clearFinished = true))
+                while (!clearFinished && narrative != null && narrative.isActiveAndEnabled)
+                    yield return null;
+        }
+        else
+            Debug.LogError("No narrative message system was assigned for the clear sequence.", this);
+
+        var presentation = SuperhotStagePresentation.Create(gameObject.scene, clearFont);
+        yield return presentation.FadeToBlack(blackoutDuration);
+        if (string.IsNullOrWhiteSpace(nextStageScene))
+        {
+            creditsShowing = true;
+            presentation.PlayCredits();
+        }
+        else if (Application.CanStreamedLevelBeLoaded(nextStageScene))
+        {
+            loadingScene = true;
+            ReleaseClock();
+            presentation.LoadAndReveal(nextStageScene);
+        }
+        else
+        {
+            Debug.LogError("Next stage is missing from Build Settings: " + nextStageScene, this);
+            creditsShowing = true;
+            presentation.ShowLoadError();
         }
     }
 
     private void Update()
     {
-        if (!ended || loadingScene) return;
-        // The world is frozen on victory: progression must use real time.
-        if (nextStagePending && Time.unscaledTime >= nextStageAt)
-        {
-            LoadStage(nextStageScene);
-            return;
-        }
+        if (!ended || loadingScene || (victory && !creditsShowing)) return;
         if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
             LoadStage(gameObject.scene.path);
     }
@@ -195,18 +290,22 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
     {
         if (loadingScene || !Application.CanStreamedLevelBeLoaded(scenePath)) return;
         loadingScene = true;
-        nextStagePending = false;
+        ReleaseClock();
+        SceneManager.LoadSceneAsync(scenePath, LoadSceneMode.Single);
+    }
+
+    private static void ReleaseClock()
+    {
         // Release the old clock before the next scene creates its own singleton.
         // OnDisable also restores the original fixed timestep.
         SuperhotTimeController clock = SuperhotTimeController.Instance;
         if (clock != null) clock.enabled = false;
         Time.timeScale = 1f;
-        SceneManager.LoadSceneAsync(scenePath, LoadSceneMode.Single);
     }
 
     private void OnGUI()
     {
-        if (playerHealth == null) return;
+        if (playerHealth == null || victory) return;
         if (hud == null) hud = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold };
         GUI.Label(new Rect(16f, Screen.height - 45f, 500f, 40f),
             failed ? "Enemy setup failed - check Console" : "HP " + playerHealth.HitPoints + "/3    ENEMIES " + remaining, hud);
@@ -220,9 +319,8 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
         if (ended)
         {
             var centered = new GUIStyle(hud) { alignment = TextAnchor.MiddleCenter, fontSize = 38 };
-            GUI.Label(new Rect(0f, Screen.height * 0.4f, Screen.width, 120f), result + (loadingScene ? "\nLOADING..." : nextStagePending
-                    ? "\nNEXT STAGE IN " + Mathf.CeilToInt(Mathf.Max(0f, nextStageAt - Time.unscaledTime)) + "   |   R : RESTART"
-                    : "\nR : RESTART"), centered);
+            GUI.Label(new Rect(0f, Screen.height * 0.4f, Screen.width, 120f),
+                loadingScene ? "LOADING..." : "YOU DIED\nR : RESTART", centered);
         }
     }
 
@@ -236,6 +334,7 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (pistol != null) pistol.MagazineEmptied -= ShowThrowHint;
         if (navInstance.valid) navInstance.Remove();
         if (navData != null) Destroy(navData);
         if (red != null) Destroy(red);

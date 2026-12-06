@@ -26,19 +26,22 @@ public sealed class SuperhotEnemyAI : MonoBehaviour
     private Transform muzzle;
     private SuperhotWeaponGrip handGrip;
     private bool fireRequested;
+    private bool awaitingPlayer;
     private float recoil;
     private static readonly Vector3 RightGrip = new Vector3(0f, -0.105f, -0.065f);
     private static readonly Vector3 LeftGrip = new Vector3(-0.045f, -0.1f, -0.025f);
     private static readonly int Idle = Animator.StringToHash("Base Layer.Idle");
     private static readonly int Walk = Animator.StringToHash("Base Layer.Walk");
 
-    public void Initialize(SuperhotPlayerIntro target, Transform handgun)
+    public void Initialize(SuperhotPlayerIntro target, Transform handgun, bool waitForPlayer = false)
     {
         player = target;
         targetBody = player.GetComponent<CharacterController>();
         weapon = handgun;
         muzzle = weapon.Find("Muzzle");
         health = GetComponent<SuperhotHealth>();
+        awaitingPlayer = waitForPlayer;
+        if (awaitingPlayer) health.Damaged += Alert;
         agent = GetComponent<NavMeshAgent>();
         animator = GetComponentInChildren<Animator>();
         agent.speed = 1.8f;
@@ -66,6 +69,12 @@ public sealed class SuperhotEnemyAI : MonoBehaviour
         }
     }
 
+    private void Alert()
+    {
+        awaitingPlayer = false;
+        health.Damaged -= Alert;
+    }
+
     private void Update()
     {
         fireRequested = false;
@@ -80,6 +89,15 @@ public sealed class SuperhotEnemyAI : MonoBehaviour
         Vector3 origin = transform.position + Vector3.up * 1.4f;
         Vector3 toPlayer = aimPoint - origin;
         bool visible = toPlayer.magnitude <= 26f && HasLineOfSight(origin, aimPoint);
+        if (awaitingPlayer)
+        {
+            if (!visible || toPlayer.sqrMagnitude > 144f || Mathf.Abs(toPlayer.y) > 2.5f)
+            {
+                agent.isStopped = true;
+                return;
+            }
+            Alert();
+        }
         sightTime = visible ? sightTime + Time.deltaTime : 0f;
 
         UpdateJump();

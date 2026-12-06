@@ -72,6 +72,7 @@ public sealed class SuperhotPistol : MonoBehaviour
     public bool HasWeapon => hasWeapon;
     public bool IsThrowing => throwElapsed >= 0f;
     public int Ammo => ammo;
+    public event System.Action MagazineEmptied;
 
     private void Awake()
     {
@@ -198,6 +199,7 @@ public sealed class SuperhotPistol : MonoBehaviour
         nextShotTime = Time.unscaledTime + shotInterval;
         activeUntil = Time.unscaledTime + shotActivityDuration;
         ammo = Mathf.Max(0, ammo - 1);
+        if (ammo == 0) MagazineEmptied?.Invoke();
         flashUntil = Time.unscaledTime + 0.045f;
         SuperhotTimeController.Instance?.ReportPlayerActivity(1f);
     }

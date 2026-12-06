@@ -59,8 +59,8 @@ public sealed class NarrativeTypography : MonoBehaviour
     [SerializeField] MotionEasing easing = MotionEasing.SineOut;
     [SerializeField] MapMessage clear = new MapMessage
     {
-        lines = new[] { "STAGE", "CLEAR" }, repetitions = 2, priority = 100,
-        fadeIn = .075f, hold = .21f, fadeOut = .09f, gap = .04f
+        lines = new[] { "SUPER", "HOT" }, priority = 100,
+        fadeIn = .12f, hold = .65f, fadeOut = .2f, gap = .1f
     };
     [SerializeField] UnityEvent onClearFinished = new UnityEvent();
 
@@ -76,7 +76,12 @@ public sealed class NarrativeTypography : MonoBehaviour
     static readonly int Opacity = Shader.PropertyToID("_Opacity");
 
     [ContextMenu("Preview / Play Clear Sequence")]
-    public void PlayClearSequence() => Enqueue(clear, onClearFinished.Invoke);
+    public void PlayClearSequence() => TryPlayClearSequence(null);
+    public bool TryPlayClearSequence(Action finished) => Enqueue(clear, () =>
+    {
+        onClearFinished.Invoke();
+        finished?.Invoke();
+    });
     public void PlaySequence(MapMessage message) => Enqueue(message, null);
 
     public bool Enqueue(MapMessage message, Action finished)
@@ -102,13 +107,15 @@ public sealed class NarrativeTypography : MonoBehaviour
         display.enabled = false;
     }
 
-    void OnDisable()
+    public void StopMessages()
     {
         if (playback != null) StopCoroutine(playback);
         playback = null;
         queue.Clear();
         if (display != null) display.enabled = false;
     }
+
+    void OnDisable() => StopMessages();
 
     void OnDestroy()
     {

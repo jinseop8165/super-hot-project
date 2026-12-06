@@ -25,7 +25,18 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     [Header("Animation")]
     [SerializeField, Min(0.01f)] private float animationBlendDuration = 0.15f;
     [Tooltip("Changes the footstep cadence and the distance travelled together.")]
-    [SerializeField, Range(0.5f, 1.5f)] private float walkPlaybackRate = 1f;
+    [SerializeField, Range(0.5f, 2.5f)] private float walkPlaybackRate = 1f;
+    // [Punch] Speed boost while punching. Legs speed up with it, so the feet do not slide.
+    [Tooltip("Movement speed multiplier while punching (1 = unchanged).")]
+    [SerializeField, Range(1f, 2f)] private float punchMoveSpeedMultiplier = 1.4f;
+    // [Punch] Melee timing. Match these to the punch clip.
+    [Tooltip("Length of one punch in seconds (clip length / state speed).")]
+    [SerializeField, Min(0.1f)] private float meleeDuration = 0.75f;
+    [Tooltip("When the hit lands, as a fraction of the punch (0 = start, 1 = end).")]
+    [SerializeField, Range(0f, 1f)] private float meleeHitPoint = 0.35f;
+    // [Sprint] Holding Shift plays every movement clip faster (walk/run, strafe, backward).
+    [Tooltip("Playback and movement speed multiplier while Shift is held (1 = unchanged).")]
+    [SerializeField, Range(1f, 2f)] private float sprintPlaybackMultiplier = 1.5f;
 
     private CharacterController motor;
     private Animator animator;
@@ -57,10 +68,26 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private bool attacking;
     private bool meleeHitChecked;
     private float attackElapsed;
-    private const float MeleeDuration = 0.75f;
     private static readonly int IdleState = Animator.StringToHash("Base Layer.Idle");
     private static readonly int WalkState = Animator.StringToHash("Base Layer.Walk");
     private static readonly int WalkPlaybackSpeed = Animator.StringToHash("WalkPlaybackSpeed");
+    // [Strafe] Optional sideways states. If the controller lacks them, nothing changes.
+    private static readonly int StrafeLeftState = Animator.StringToHash("Base Layer.StrafeLeft");
+    private static readonly int StrafeRightState = Animator.StringToHash("Base Layer.StrafeRight");
+    private bool hasStrafe;
+    private float lastStrideSpeed;
+    // [Punch] Optional animated punch on an "UpperBody" layer with PunchLeft / PunchRight states.
+    // If the controller lacks them, the original code-driven punch is used.
+    private static readonly int PunchLeftState = Animator.StringToHash("UpperBody.PunchLeft");
+    private static readonly int PunchRightState = Animator.StringToHash("UpperBody.PunchRight");
+    private const float PunchLayerFadeTime = 0.08f;
+    private int punchLayer = -1;
+    private bool nextPunchLeft = true;
+    private float punchLayerWeight;
+    private float punchBoostWeight;
+    private float MoveBoost => Mathf.Lerp(1f, punchMoveSpeedMultiplier, punchBoostWeight);
+    private float SprintBoost => Mathf.Lerp(1f, sprintPlaybackMultiplier, Mathf.SmoothStep(0f, 1f, sprintBlend));
+    public bool UsesAnimatedPunch => punchLayer >= 0;
     private Collider[] modelColliders;
     private bool[] colliderStates;
     private SkinnedMeshRenderer[] bodyRenderers;
@@ -84,7 +111,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         motor != null && motor.enabled;
     public Camera PlayerCamera => playerCamera;
     public bool IsMeleeAttacking => attacking;
-    public float MeleeProgress => Mathf.Clamp01(attackElapsed / MeleeDuration);
+    public float MeleeProgress => Mathf.Clamp01(attackElapsed / meleeDuration);
     public SuperhotWeaponGrip FirstPersonArms => meleeGrip;
     private CursorLockMode originalCursorLock;
     private bool originalCursorVisible;
@@ -140,6 +167,19 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         }
         if (animator != null) meleeGrip = new SuperhotWeaponGrip(animator);
         directionalPose = new SuperhotDirectionalPose(animator, transform);
+        // [Strafe] Use strafe clips only when both states exist in the Base Layer.
+        hasStrafe = animator != null && animator.HasState(0, StrafeLeftState) && animator.HasState(0, StrafeRightState);
+        directionalPose.UseStrafeClips = hasStrafe;
+        // [Punch] Use the animated punch only when the layer and both states exist.
+        if (animator != null)
+        {
+            int layer = animator.GetLayerIndex("UpperBody");
+            if (layer > 0 && animator.HasState(layer, PunchLeftState) && animator.HasState(layer, PunchRightState))
+            {
+                punchLayer = layer;
+                animator.SetLayerWeight(punchLayer, 0f);
+            }
+        }
         eyeOffset.z += eyeForwardOffset;
 
         modelColliders = GetComponentsInChildren<Collider>();
@@ -216,14 +256,23 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
 
         Vector2 look = mouse == null ? Vector2.zero : mouse.delta.ReadValue() * mouseSensitivity;
         bool leftClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
-        bool armed = pistol != null && pistol.isActiveAndEnabled;
+        // [Throw] Armed = holding the pistol (including mid-throw). Punches only come out bare-handed.
+        bool armed = pistol != null && pistol.isActiveAndEnabled && pistol.HasWeapon;
         if (leftClick && armed && !attacking) pistol.RequestFire();
         bool meleeRequested = keyboard != null && keyboard.fKey.wasPressedThisFrame;
-        if ((meleeRequested || (leftClick && !armed)) && !attacking && animator != null)
+        // [Throw] Bare-handed click on a dropped gun picks it up instead of punching.
+        bool pickedUp = leftClick && !armed && !attacking && pistol != null && pistol.isActiveAndEnabled && pistol.TryPickup();
+        if ((meleeRequested || (leftClick && !pickedUp)) && !armed && !attacking && animator != null)
         {
             attacking = true;
             meleeHitChecked = false;
             attackElapsed = 0f;
+            // [Punch] Alternate left and right punches, restarting the clip each time.
+            if (punchLayer >= 0)
+            {
+                animator.CrossFadeInFixedTime(nextPunchLeft ? PunchLeftState : PunchRightState, 0.05f, punchLayer, 0f);
+                nextPunchLeft = !nextPunchLeft;
+            }
         }
         transform.Rotate(0f, look.x, 0f);
         pitch = Mathf.Clamp(pitch - look.y, -85f, 85f);
@@ -264,7 +313,7 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         if (airborne)
         {
             animator.SetFloat(JumpPlaybackSpeed, jumpAnimationRate * Time.timeScale);
-            Vector3 desired = strideDirection * movementAmount * Mathf.Lerp(walkReferenceSpeed, sprintReferenceSpeed, Mathf.SmoothStep(0f, 1f, sprintBlend));
+            Vector3 desired = strideDirection * movementAmount * MoveBoost * Mathf.Lerp(walkReferenceSpeed, sprintReferenceSpeed, Mathf.SmoothStep(0f, 1f, sprintBlend));
             airVelocity = Vector3.MoveTowards(airVelocity, desired, 5f * dt);
         }
         directionalPose.UpdateDirection(strideDirection * movementAmount, dt);
@@ -287,8 +336,21 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         verticalSpeed += Physics.gravity.y * physicsDt;
         Vector3 rootDelta = animator.deltaPosition;
         rootDelta.y = 0f;
-        Vector3 displacement = airborne ? airVelocity * physicsDt :
-            strideDirection * Mathf.Abs(Vector3.Dot(rootDelta, transform.forward));
+        // [Strafe] Strafe clips travel sideways, so their forward component is ~0.
+        // Use the full horizontal stride for them; keep the original rule otherwise.
+        bool strafing = locomotionState == StrafeLeftState || locomotionState == StrafeRightState;
+        float stride = strafing ? rootDelta.magnitude : Mathf.Abs(Vector3.Dot(rootDelta, transform.forward));
+        // [Strafe] Cross-fading between perpendicular clips (walk <-> strafe) blends two strides
+        // and briefly shortens the step, which felt like a hitch on diagonals. Hold the speed
+        // through fades between moving states.
+        float frameTime = Mathf.Max(Time.unscaledDeltaTime, 0.0001f);
+        float strideSpeed = stride / frameTime;
+        bool movingState = strafing || locomotionState == WalkState || locomotionState == BackwardWalkState;
+        if (!airborne && movingState && hasMovementInput && animator.IsInTransition(0))
+            strideSpeed = Mathf.Max(strideSpeed, lastStrideSpeed);
+        lastStrideSpeed = strideSpeed;
+        stride = strideSpeed * frameTime;
+        Vector3 displacement = airborne ? airVelocity * physicsDt : strideDirection * stride;
         if (Cursor.lockState != CursorLockMode.Locked) displacement = Vector3.zero;
         Vector3 before = transform.position;
         CollisionFlags collisions = motor.Move(displacement + Vector3.up * verticalSpeed * physicsDt);
@@ -314,9 +376,19 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
 
     private void UpdateAttack()
     {
+        // [Punch] Ease the punch speed boost in and out.
+        punchBoostWeight = Mathf.MoveTowards(punchBoostWeight, attacking ? 1f : 0f,
+            Time.unscaledDeltaTime / PunchLayerFadeTime);
+        // [Punch] The punch layer is only switched on while a punch is playing.
+        if (punchLayer >= 0)
+        {
+            punchLayerWeight = Mathf.MoveTowards(punchLayerWeight, attacking ? 1f : 0f,
+                Time.unscaledDeltaTime / PunchLayerFadeTime);
+            animator.SetLayerWeight(punchLayer, punchLayerWeight);
+        }
         if (!attacking) return;
         attackElapsed += Time.unscaledDeltaTime;
-        if (MeleeProgress >= 0.35f && !meleeHitChecked)
+        if (MeleeProgress >= meleeHitPoint && !meleeHitChecked)
         {
             meleeHitChecked = true;
             RaycastHit closest = default;
@@ -351,13 +423,22 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
     private void UpdateLocomotion(bool shouldWalk)
     {
         if (!hasLocomotion || animator == null) return;
-        animator.SetFloat(WalkPlaybackSpeed, walkPlaybackRate * movementAmount);
+        animator.SetFloat(WalkPlaybackSpeed, walkPlaybackRate * movementAmount * MoveBoost * SprintBoost);
         animator.SetFloat(SprintBlend, Mathf.SmoothStep(0f, 1f, sprintBlend));
         walking = shouldWalk;
-        int desired = airborne ? JumpState : shouldWalk ? (directionalPose.Backwards ? BackwardWalkState : WalkState) : IdleState;
+        int desired = airborne ? JumpState : shouldWalk ? WalkDirectionState() : IdleState;
         if (desired == locomotionState) return;
         locomotionState = desired;
         animator.CrossFadeInFixedTime(desired, desired == JumpState ? 0.08f : animationBlendDuration, 0);
+    }
+
+    // [Strafe] Choose the walk clip that matches the travel direction.
+    private int WalkDirectionState()
+    {
+        if (directionalPose.Backwards) return BackwardWalkState;
+        if (hasStrafe && directionalPose.Strafe > 0) return StrafeRightState;
+        if (hasStrafe && directionalPose.Strafe < 0) return StrafeLeftState;
+        return WalkState;
     }
 
     private void LateUpdate()
@@ -366,7 +447,10 @@ public sealed class SuperhotPlayerIntro : MonoBehaviour
         directionalPose?.Apply(airborne ? 0.3f : 1f);
         playerCamera.transform.SetPositionAndRotation(transform.TransformPoint(eyeOffset),
             transform.rotation * Quaternion.Euler(pitch, 0f, 0f));
-        if (attacking && animator != null && (pistol == null || !pistol.isActiveAndEnabled))
+        // [Punch] Bring the animated punching arms into the first-person view.
+        if (punchLayer >= 0 && punchLayerWeight > 0f)
+            meleeGrip?.ApplyAnimatedArmsToView(playerCamera.transform, transform, punchLayerWeight);
+        if (attacking && animator != null && (pistol == null || !pistol.isActiveAndEnabled || !pistol.HasWeapon) && punchLayer < 0)
             meleeGrip?.ApplyPunch(playerCamera.transform, MeleeProgress);
     }
 

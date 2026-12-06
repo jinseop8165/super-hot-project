@@ -120587,6 +120587,54 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 786087445}
   m_Mesh: {fileID: 1406174951895529220, guid: 917e8d595bfaf554d86539d3206b5f75, type: 2}
+--- !u!114 &786210010
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 943450093}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ba0883198ab46eb8667100d189d047b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SuperhotPistol
+  bulletSpeed: 22
+  shotInterval: 0.25
+  shotActivityDuration: 0.12
+  restingPosition: {x: 0.16, y: -0.07, z: 0.38}
+  rightGripPosition: {x: 0, y: -0.105, z: -0.065}
+  leftGripPosition: {x: -0.045, y: -0.1, z: -0.025}
+  weaponPrefab: {fileID: 2409539099103266141, guid: db85ce1c19a1ff447ad0b4653c57d582, type: 3}
+  flatGunColor: 1
+  recoilKickBack: 0.06
+  recoilKickUp: 0.015
+  recoilKickPitch: 14
+  recoilKickYaw: 1.5
+  recoilKickRoll: 4
+  recoilStiffness: 220
+  recoilDamping: 20
+  magazineSize: 6
+  throwSpeed: 16
+  throwDuration: 0.45
+  pickupRange: 2
+--- !u!114 &786210011
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 943450093}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dfc3e3364cd46c0b894e13eb6723919, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SuperhotCombatEncounter
+  enemyModel: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
+  enemyAnimator: {fileID: 9100000, guid: f90540d8b6b3443f9005a936f45dec46, type: 2}
+  enemyCount: 3
+  nextStageScene: Assets/Scenes/Stage_Gyeongbin_Detailed.unity
+  stageTransitionDelay: 3
 --- !u!1 &786512297
 GameObject:
   m_ObjectHideFlags: 0
@@ -145009,15 +145057,19 @@ MonoBehaviour:
   fallbackEyeHeight: 1.65
   eyeForwardOffset: 0.22
   mouseSensitivity: 0.12
-  animationBlendDuration: 0.15
-  walkPlaybackRate: 1
   accelerationTime: 0.14
   stoppingTime: 0.28
   sprintTransitionTime: 0.55
   jumpHeight: 1.2
-  sprintReferenceSpeed: 2.84
-  walkReferenceSpeed: 1.31
+  sprintReferenceSpeed: 6.8
+  walkReferenceSpeed: 2.1
   jumpClipDuration: 1.2
+  animationBlendDuration: 0.15
+  walkPlaybackRate: 1.6
+  punchMoveSpeedMultiplier: 1.4
+  meleeDuration: 0.8
+  meleeHitPoint: 0.48
+  sprintPlaybackMultiplier: 1.5
 --- !u!4 &943450097 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
@@ -318269,33 +318321,3 @@ SceneRoots:
   - {fileID: 835614216}
   - {fileID: 2030257549}
   - {fileID: 623809196}
---- !u!114 &786210010
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 943450093}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0ba0883198ab46eb8667100d189d047b, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SuperhotPistol
-  bulletSpeed: 14
-  shotInterval: 0.25
-  shotActivityDuration: 0.12
---- !u!114 &786210011
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 943450093}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5dfc3e3364cd46c0b894e13eb6723919, type: 3}
-  m_Name:
-  m_EditorClassIdentifier: Assembly-CSharp::SuperhotCombatEncounter
-  enemyModel: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
-  enemyAnimator: {fileID: 9100000, guid: f90540d8b6b3443f9005a936f45dec46, type: 2}
-  enemyCount: 3

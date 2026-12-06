@@ -12,6 +12,16 @@ public sealed class SuperhotWeaponGrip
     private readonly List<Quaternion> fistRotations = new List<Quaternion>();
     private float weight;
 
+    // [Grip] Finger curl while holding the pistol (-1 = fully curled, 0 = straight).
+    private const float GripFingerCurl = -1f;
+    private const float GripTriggerCurl = -0.45f;  // right index rests on the trigger
+    private const float GripThumbCurl = -0.35f;
+    // [Grip] Finger curl for the melee fist (original values).
+    private const float FistFingerCurl = -0.85f;
+    private const float FistThumbCurl = -0.3f;
+    // [Grip] Side-to-side spread of the four fingers (0 = closed together, neutral).
+    private const float FingerSpread = 0f;
+
     private sealed class Arm
     {
         public Transform upper, lower, hand;
@@ -56,9 +66,17 @@ public sealed class SuperhotWeaponGrip
                 for (int i = 0; i < names.Length; i++)
                 {
                     string name = names[i];
-                    if (!name.Contains("Stretched") ||
-                        !(name.Contains("Thumb") || name.Contains("Index") || name.Contains("Middle") || name.Contains("Ring") || name.Contains("Little"))) continue;
-                    pose.muscles[i] = name.Contains("Thumb") ? -0.1f : name.StartsWith("Right") && name.Contains("Index") ? -0.3f : -0.65f;
+                    if (!IsFingerMuscle(name)) continue;
+                    // [Grip] Close the fingers together so they wrap the grip as one.
+                    if (name.Contains("Spread"))
+                    {
+                        if (!name.Contains("Thumb")) pose.muscles[i] = FingerSpread;
+                        continue;
+                    }
+                    if (!name.Contains("Stretched")) continue;
+                    pose.muscles[i] = name.Contains("Thumb") ? GripThumbCurl
+                        : name.StartsWith("Right") && name.Contains("Index") ? GripTriggerCurl
+                        : GripFingerCurl;
                 }
                 handler.SetHumanPose(ref pose);
                 foreach (HumanBodyBones bone in System.Enum.GetValues(typeof(HumanBodyBones)))
@@ -73,9 +91,8 @@ public sealed class SuperhotWeaponGrip
                 for (int i = 0; i < names.Length; i++)
                 {
                     string name = names[i];
-                    if (name.Contains("Stretched") &&
-                        (name.Contains("Thumb") || name.Contains("Index") || name.Contains("Middle") || name.Contains("Ring") || name.Contains("Little")))
-                        pose.muscles[i] = name.Contains("Thumb") ? -0.3f : -0.85f;
+                    if (name.Contains("Stretched") && IsFingerMuscle(name))
+                        pose.muscles[i] = name.Contains("Thumb") ? FistThumbCurl : FistFingerCurl;
                 }
                 handler.SetHumanPose(ref pose);
                 foreach (Transform finger in fingers) fistRotations.Add(finger.localRotation);
@@ -91,6 +108,10 @@ public sealed class SuperhotWeaponGrip
             }
         }
     }
+
+    private static bool IsFingerMuscle(string name) =>
+        name.Contains("Thumb") || name.Contains("Index") || name.Contains("Middle") ||
+        name.Contains("Ring") || name.Contains("Little");
 
     private Arm CreateArm(HumanBodyBones upper, HumanBodyBones lower, HumanBodyBones hand,
         HumanBodyBones middle, HumanBodyBones index, HumanBodyBones little)
@@ -111,9 +132,10 @@ public sealed class SuperhotWeaponGrip
     public void Apply(Transform weapon, Vector3 rightGrip, Vector3 leftGrip, bool holding, float deltaTime, Transform view = null, bool constrainWeapon = true)
     {
         if (right == null || left == null) return;
-        if (view != null) PlaceFirstPersonShoulders(view);
         weight = Mathf.MoveTowards(weight, holding ? 1f : 0f, deltaTime * 8f);
+        // [Punch] When the hands let go, leave the arms entirely to the animation.
         if (weight <= 0f) return;
+        if (view != null) PlaceFirstPersonShoulders(view, weight);
 
         for (int i = 0; i < fingers.Count; i++)
             fingers[i].localRotation = Quaternion.Slerp(fingers[i].localRotation, fingerRotations[i], weight);
@@ -141,12 +163,12 @@ public sealed class SuperhotWeaponGrip
         if (left != null) left.upper.localPosition = left.upperLocalPosition;
     }
 
-    private void PlaceFirstPersonShoulders(Transform view)
+    private void PlaceFirstPersonShoulders(Transform view, float blend = 1f)
     {
         // Only the player's arms follow the view. Keep the body, head and camera
         // untouched, and leave enough reach for both hands inside the view frustum.
-        right.upper.position = view.TransformPoint(new Vector3(0.18f, -0.22f, -0.08f));
-        left.upper.position = view.TransformPoint(new Vector3(-0.18f, -0.22f, -0.08f));
+        right.upper.position = Vector3.Lerp(right.upper.position, view.TransformPoint(new Vector3(0.18f, -0.22f, -0.08f)), blend);
+        left.upper.position = Vector3.Lerp(left.upper.position, view.TransformPoint(new Vector3(-0.18f, -0.22f, -0.08f)), blend);
     }
 
     public void ApplyPunch(Transform camera, float progress, float blend = 1f)
@@ -167,6 +189,32 @@ public sealed class SuperhotWeaponGrip
         Solve(left, camera.TransformPoint(new Vector3(-0.17f, -0.12f, 0.27f)),
             palm * left.gripBasis, -camera.right - camera.up);
         weight = gripWeight;
+    }
+
+    // [Punch] Keep the animated arm motion (bend, extension, timing), but hang the arms from
+    // view-relative shoulders and swing each arm so it points at the crosshair. The punch clip
+    // was authored with a torso twist; without the twist its arms would point sideways.
+    private static readonly Vector3 PunchShoulderRight = new Vector3(0.18f, -0.22f, -0.08f);
+    private static readonly Vector3 PunchShoulderLeft = new Vector3(-0.18f, -0.22f, -0.08f);
+    // [Punch] Where each fist aims, relative to the camera (slightly below and inside the crosshair).
+    private static readonly Vector3 PunchAimRight = new Vector3(0.04f, -0.06f, 0.55f);
+    private static readonly Vector3 PunchAimLeft = new Vector3(-0.04f, -0.06f, 0.55f);
+
+    public void ApplyAnimatedArmsToView(Transform view, Transform body, float blend)
+    {
+        if (right == null || left == null || blend <= 0f) return;
+        AimArm(right, view.TransformPoint(PunchShoulderRight), view.TransformPoint(PunchAimRight), blend);
+        AimArm(left, view.TransformPoint(PunchShoulderLeft), view.TransformPoint(PunchAimLeft), blend);
+    }
+
+    private static void AimArm(Arm arm, Vector3 shoulder, Vector3 aim, float blend)
+    {
+        arm.upper.position = Vector3.Lerp(arm.upper.position, shoulder, blend);
+        Vector3 current = arm.hand.position - arm.upper.position;
+        Vector3 desired = aim - arm.upper.position;
+        if (current.sqrMagnitude < 0.000001f || desired.sqrMagnitude < 0.000001f) return;
+        Quaternion swing = Quaternion.FromToRotation(current, desired);
+        arm.upper.rotation = Quaternion.Slerp(Quaternion.identity, swing, blend) * arm.upper.rotation;
     }
 
     private static void KeepWithinReach(Arm arm, Transform weapon, Vector3 socket)

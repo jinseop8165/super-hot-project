@@ -10,6 +10,13 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
     [SerializeField] private GameObject enemyModel;
     [SerializeField] private RuntimeAnimatorController enemyAnimator;
     [SerializeField, Range(1, 8)] private int enemyCount = 3;
+    [Header("Stage Progression")]
+    [Tooltip("Build Settings scene path to load after a victory. Empty means the final stage.")]
+    [SerializeField] private string nextStageScene;
+    [SerializeField, Min(0.5f)] private float stageTransitionDelay = 3f;
+    private bool nextStagePending;
+    private bool loadingScene;
+    private float nextStageAt;
     private SuperhotPlayerIntro player;
     private SuperhotHealth playerHealth;
     private NavMeshData navData;
@@ -163,15 +170,38 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
         result = won ? "STAGE CLEAR" : "YOU DIED";
         player.EndCombat();
         SuperhotTimeController.Instance?.SetGameplayPaused(true);
+        if (won && !string.IsNullOrWhiteSpace(nextStageScene))
+        {
+            nextStagePending = Application.CanStreamedLevelBeLoaded(nextStageScene);
+            if (nextStagePending) nextStageAt = Time.unscaledTime + stageTransitionDelay;
+            else Debug.LogError("Next stage is missing from Build Settings: " + nextStageScene, this);
+        }
     }
 
     private void Update()
     {
-        if (ended && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+        if (!ended || loadingScene) return;
+        // The world is frozen on victory: progression must use real time.
+        if (nextStagePending && Time.unscaledTime >= nextStageAt)
         {
-            Time.timeScale = 1f;
-            SceneManager.LoadScene(gameObject.scene.name);
+            LoadStage(nextStageScene);
+            return;
         }
+        if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+            LoadStage(gameObject.scene.path);
+    }
+
+    private void LoadStage(string scenePath)
+    {
+        if (loadingScene || !Application.CanStreamedLevelBeLoaded(scenePath)) return;
+        loadingScene = true;
+        nextStagePending = false;
+        // Release the old clock before the next scene creates its own singleton.
+        // OnDisable also restores the original fixed timestep.
+        SuperhotTimeController clock = SuperhotTimeController.Instance;
+        if (clock != null) clock.enabled = false;
+        Time.timeScale = 1f;
+        SceneManager.LoadSceneAsync(scenePath, LoadSceneMode.Single);
     }
 
     private void OnGUI()
@@ -190,7 +220,9 @@ public sealed class SuperhotCombatEncounter : MonoBehaviour
         if (ended)
         {
             var centered = new GUIStyle(hud) { alignment = TextAnchor.MiddleCenter, fontSize = 38 };
-            GUI.Label(new Rect(0f, Screen.height * 0.4f, Screen.width, 120f), result + "\nR : RESTART", centered);
+            GUI.Label(new Rect(0f, Screen.height * 0.4f, Screen.width, 120f), result + (loadingScene ? "\nLOADING..." : nextStagePending
+                    ? "\nNEXT STAGE IN " + Mathf.CeilToInt(Mathf.Max(0f, nextStageAt - Time.unscaledTime)) + "   |   R : RESTART"
+                    : "\nR : RESTART"), centered);
         }
     }
 

@@ -118303,6 +118303,8 @@ MonoBehaviour:
   enemyModel: {fileID: 919132149155446097, guid: c621d0a97e00949db8a9cc6bf3d99086, type: 3}
   enemyAnimator: {fileID: 9100000, guid: f90540d8b6b3443f9005a936f45dec46, type: 2}
   enemyCount: 3
+  nextStageScene: Assets/Scenes/Stage_Gyeongbin_Detailed.unity
+  stageTransitionDelay: 3
 --- !u!1 &786512297
 GameObject:
   m_ObjectHideFlags: 0

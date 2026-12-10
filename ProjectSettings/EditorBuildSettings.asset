@@ -6,7 +6,13 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Scenes/IntroScene.unity
+    guid: f743f8497e496a24989ee01023c6ac6c
+  - enabled: 1
+    path: Assets/Scenes/GameMapScene.unity
+    guid: 1f9d4c39a7fd55b4a80181f782d9725a
+  - enabled: 1
+    path: Assets/Scenes/Stage_Gyeongbin_Detailed.unity
+    guid: 06fd4c42f95748dfacd69d4691b3b432
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
